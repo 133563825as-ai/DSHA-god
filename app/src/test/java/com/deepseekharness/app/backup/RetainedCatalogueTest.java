@@ -267,6 +267,19 @@ public class RetainedCatalogueTest {
   public void realPythonCurrentShapeIsProjectedWithoutStatusAndStaysExportable() throws Exception {
     Rc1Fixture fixture = rc1Fixture(true);
     var catalog = new RetainedCatalogue(fs, temp.getRoot(), fixture.home);
+    assertUnknown(migration(catalog, "rc1-migration-state"), "SETTINGS_CHECKPOINT_IDENTITY");
+    // The Python process used a host temp root. Translate only the synthetic path labels to the
+    // deployed guest path; keep the Python-generated generation, inputs, and evidence intact.
+    String folder = "rc1-migration-state/generations/" + fixture.generation + "/";
+    File reuse = new File(temp.getRoot(), folder + "reuse.json");
+    var checkpoint = backupJson(reuse);
+    var dataRoot = new LinkedHashMap<>((Map<?, ?>) checkpoint.get("dataRoot"));
+    assertEquals(fixture.home.getAbsolutePath(), checkpoint.get("dshHome"));
+    assertEquals(checkpoint.get("dshHome"), dataRoot.get("path"));
+    checkpoint.put("dshHome", "/root/.dsh");
+    dataRoot.put("path", "/root/.dsh");
+    checkpoint.put("dataRoot", dataRoot);
+    put(folder + "reuse.json", json(checkpoint));
     var entry = migration(catalog, "rc1-migration-state");
     assertEquals("HISTORICAL_COMMITTED", entry.status);
     assertEquals("settings", catalog.sources(entry).get(0).scope());
@@ -348,8 +361,7 @@ public class RetainedCatalogueTest {
             .entrySet()) {
       var checkpoint = retainedCheckpoint();
       checkpoint.put(change.getKey(), change.getValue());
-      assertUnknown(
-          retainedMigration(retainedLedger(), checkpoint), "SETTINGS_EXPECTED_SECTIONS_MISSING");
+      assertUnknown(retainedMigration(retainedLedger(), checkpoint), "SETTINGS_CHECKPOINT_IDENTITY");
     }
   }
 
