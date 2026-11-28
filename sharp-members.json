@@ -1,0 +1,30 @@
+{
+  "usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@img/sharp-libvips-linux-arm64/README.md": {
+    "bytes": 4340,
+    "sha256": "bdf6919b0ffd7dcd31907ca49f520f26e8543825e0358f51b9036fed428eddb6"
+  },
+  "usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@img/sharp-libvips-linux-arm64/lib/glib-2.0/include/glibconfig.h": {
+    "bytes": 5894,
+    "sha256": "e16664ca5e04d335dad128774ae10e92014c06ef5486fd0174e603aec3632fb7"
+  },
+  "usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@img/sharp-libvips-linux-arm64/lib/index.js": {
+    "bytes": 28,
+    "sha256": "516a08c06660cddb50d5f30ccac29a0514b05724956a11e8a7e6b799f2e1ab72"
+  },
+  "usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@img/sharp-libvips-linux-arm64/lib/libvips-cpp.so.8.18.7": {
+    "bytes": 18324712,
+    "sha256": "97c2ae9a663cd3de58a34d68820994e49e0e261fddbd4616bd726a72610bbc8f"
+  },
+  "usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@img/sharp-libvips-linux-arm64/package.json": {
+    "bytes": 948,
+    "sha256": "a3d16b47b7c0a55ddb43afa9678a9a83b6a27edbd3cf42d41e53c7838930982b"
+  },
+  "usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@img/sharp-libvips-linux-arm64/versions.json": {
+    "bytes": 596,
+    "sha256": "e2611d5d854815a8b33c8a3d2ec649511a9596ccf16844e8eae7cf81e79881c4"
+  },
+  "usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@img/sharp-linux-arm64/lib/sharp-linux-arm64-0.35.5.node": {
+    "bytes": 530120,
+    "sha256": "6c3c549bd1bae0fe0b34832917a39950abd4db8feea874f8447ed07cded7854b"
+  }
+}
