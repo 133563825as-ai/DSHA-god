@@ -114,9 +114,21 @@ public final class BackupDirectoryTargetTest {
         new BackupControl(null));
   }
 
+  private void assertExportDisabled(org.junit.function.ThrowingRunnable attempt) {
+    assertEquals("REBIRTH_EXPORT_DISABLED", assertThrows(IOException.class, attempt).getMessage());
+    assertEquals(0, provider.queries);
+    assertEquals(0, provider.creates);
+    assertEquals(0, provider.deletes);
+    assertTrue(provider.deleted.isEmpty());
+  }
+
   @Test
   public void createsUniqueNewLeafWithoutDirectoryEnumerationAndDiscardsOnlyThatLeaf()
       throws Exception {
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled(this::create);
+      return;
+    }
     var target = create();
     assertEquals(1, provider.creates);
     assertEquals(NAME, target.name);
@@ -128,6 +140,10 @@ public final class BackupDirectoryTargetTest {
 
   @Test
   public void completedWriteIsRetainedEvenWhenLaterStateReportingFails() throws Exception {
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled(this::create);
+      return;
+    }
     var target = create();
     target.retain();
     target.discard();
@@ -138,6 +154,13 @@ public final class BackupDirectoryTargetTest {
   public void cancelledBeforeCreationNeverTouchesProvider() {
     BackupControl c = new BackupControl(null);
     c.cancel();
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled(
+          () ->
+              BackupDirectoryTarget.create(
+                  RuntimeEnvironment.getApplication().getContentResolver(), Uri.parse(TREE), NAME, c));
+      return;
+    }
     assertThrows(
         IOException.class,
         () ->
@@ -154,6 +177,10 @@ public final class BackupDirectoryTargetTest {
   @Test
   public void revokedOrReadOnlyDirectoryCannotCreateAFile() {
     provider.writable = false;
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled(this::create);
+      return;
+    }
     assertThrows(IOException.class, this::create);
     assertEquals(0, provider.creates);
     assertEquals(0, provider.deletes);
@@ -162,6 +189,10 @@ public final class BackupDirectoryTargetTest {
   @Test
   public void providerReturningAnotherNameCannotCauseAnExistingBackupDeletion() {
     provider.wrongName = true;
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled(this::create);
+      return;
+    }
     assertThrows(IOException.class, this::create);
     assertEquals(0, provider.deletes);
   }
@@ -169,6 +200,10 @@ public final class BackupDirectoryTargetTest {
   @Test
   public void providerReturningNonemptyObjectCannotOverwriteOrDeleteIt() {
     provider.nonempty = true;
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled(this::create);
+      return;
+    }
     assertThrows(IOException.class, this::create);
     assertEquals(0, provider.deletes);
   }
@@ -176,6 +211,10 @@ public final class BackupDirectoryTargetTest {
   @Test
   public void providerReturningDirectoryItselfNeverGetsDeleted() {
     provider.returnParent = true;
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled(this::create);
+      return;
+    }
     assertThrows(IOException.class, this::create);
     assertEquals(0, provider.deletes);
   }

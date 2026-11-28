@@ -88,8 +88,33 @@ public final class OneClickBackupLifecycleTest {
     model.onCleared();
   }
 
+  private void assertExportDisabled() {
+    var preferences = app.getSharedPreferences("dsha_one_click_backup", Context.MODE_PRIVATE);
+    var saved = new HashMap<>(preferences.getAll());
+    var resolver = app.getContentResolver();
+    int grants = resolver.getPersistedUriPermissions().size();
+    assertFalse(model.start());
+    assertFalse(model.start());
+    assertFalse(model.claimDirectoryPicker());
+    model.directoryResult(Uri.parse("content://test.dsha.directory/tree/late-result"));
+    Shadow.<org.robolectric.shadows.ShadowLooper>extract(Looper.getMainLooper()).idle();
+    assertEquals("REBIRTH_EXPORT_DISABLED", model.failure.getValue());
+    assertTrue(model.status.getValue().contains("REBIRTH_EXPORT_DISABLED"));
+    assertFalse(model.busy.getValue());
+    assertFalse(model.chooseDirectory.getValue());
+    assertEquals(saved, preferences.getAll());
+    assertEquals(grants, resolver.getPersistedUriPermissions().size());
+    assertTrue(queue.work.isEmpty());
+    assertEquals(0, exporter.submitted);
+    assertEquals(0, exporter.cancelled);
+  }
+
   @Test
   public void doubleTapAndBusyJobNeverSubmitTwice() throws Exception {
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled();
+      return;
+    }
     assertTrue(model.start());
     assertFalse(model.start());
     assertEquals(1, queue.work.size());
@@ -115,6 +140,10 @@ public final class OneClickBackupLifecycleTest {
   @Config(sdk = false ? 23 : 34)
   public void destinationRequestAndViewRecreationDoNotSubmitTwice() throws Exception {
     assertEquals(false ? 23 : 34, Build.VERSION.SDK_INT);
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled();
+      return;
+    }
     assertTrue(model.start());
     queue.next();
     if (false) {
@@ -149,6 +178,10 @@ public final class OneClickBackupLifecycleTest {
   @Config(sdk = false ? 23 : 34)
   public void cancellingDestinationPreparationDoesNotCreateOrReplayAnExport() throws Exception {
     assertEquals(false ? 23 : 34, Build.VERSION.SDK_INT);
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled();
+      return;
+    }
     model.start();
     if (false) {
       queue.next();
@@ -175,6 +208,10 @@ public final class OneClickBackupLifecycleTest {
 
   @Test
   public void cancellingQueuedPreparationCannotStartAJob() throws Exception {
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled();
+      return;
+    }
     model.start();
     model.cancel();
     queue.next();
@@ -188,6 +225,10 @@ public final class OneClickBackupLifecycleTest {
   public void destinationFailureIsExplicitAndNeverFallsBackToPrivateSuccessOrRetry()
       throws Exception {
     exporter.fail = true;
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled();
+      return;
+    }
     model.start();
     queue.next();
     assertEquals(1, exporter.submitted);
@@ -209,6 +250,10 @@ public final class OneClickBackupLifecycleTest {
         .edit()
         .putString("destination_tree", tree.toString())
         .commit();
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled();
+      return;
+    }
     model.start();
     queue.next();
     assertEquals(1, exporter.submitted);
@@ -224,6 +269,10 @@ public final class OneClickBackupLifecycleTest {
         .edit()
         .putString("destination_tree", "content://lost/tree/backup")
         .commit();
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertExportDisabled();
+      return;
+    }
     model.start();
     queue.next();
     if (false) {
