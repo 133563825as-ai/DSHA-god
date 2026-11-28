@@ -14,7 +14,8 @@ TRANSFER_CLASSES = {
 }
 TRANSFER_FRAMES = {'DownloadServiceBehaviorTest.java', 'TransferPublisherBehaviorTest.java',
                    'TransferBehaviorTestSupport.java', 'TransferPublisher.kt',
-                   'DownloadService.kt', 'DownloadEngine.kt', 'DocumentStreams.java'}
+                   'DownloadService.kt', 'DownloadEngine.kt', 'DocumentStreams.java',
+                   'TransferFiles.kt', 'AndroidBackupFileSystem.java', 'BackupFileSystem.java'}
 EXCEPTION_TYPES = {
     'java.lang.AssertionError': 'ASSERTION', 'org.junit.ComparisonFailure': 'COMPARISON',
     'java.lang.NullPointerException': 'NULL', 'java.lang.IllegalStateException': 'STATE',
@@ -23,14 +24,31 @@ EXCEPTION_TYPES = {
     'java.lang.SecurityException': 'SECURITY', 'java.lang.reflect.InvocationTargetException': 'REFLECTION',
     'java.lang.NoSuchFieldException': 'MISSING_FIELD', 'java.lang.NoSuchMethodException': 'MISSING_METHOD',
     'org.junit.runners.model.TestTimedOutException': 'TIMEOUT', 'java.util.concurrent.TimeoutException': 'TIMEOUT',
+    'android.system.ErrnoException': 'ERRNO', 'java.lang.UnsupportedOperationException': 'UNSUPPORTED',
+    'java.lang.ExceptionInInitializerError': 'INITIALIZER', 'java.lang.NoClassDefFoundError': 'NO_CLASS',
+    'java.lang.ClassCastException': 'CAST', 'java.lang.LinkageError': 'LINKAGE',
+    'java.lang.UnsatisfiedLinkError': 'NATIVE_LINK', 'java.lang.NoSuchMethodError': 'MISSING_METHOD',
 }
+CAUSE = re.compile(r'(?m)^\s*Caused by: ([A-Za-z0-9_.$]+)(?=[:\r\n]|$)')
+FRAME = re.compile(r'(?m)^\s*at com\.deepseekharness\.app\.[\w.$]+\(([A-Za-z0-9_]+\.(?:java|kt)):([1-9][0-9]{0,4})\)')
+
+
+def transfer_cause(failure):
+    text = failure.text or ''
+    causes = list(CAUSE.finditer(text))
+    if not causes:
+        return 'NONE', '-', 0
+    cause = causes[-1]
+    # Match only a named cause and its own project frame, never exception messages or paths.
+    file, line = next(((f, int(n)) for f, n in FRAME.findall(text[cause.end():])
+                       if f in TRANSFER_FRAMES), ('-', 0))
+    return EXCEPTION_TYPES.get(cause[1], 'OTHER'), file, line
 
 
 def transfer_outcome(case, failure):
     if failure is None:
         return ('SKIPPED' if case.find('skipped') is not None else 'PASS', 'NONE', '-', 0)
-    frames = re.findall(r'(?m)^\s*at com\.deepseekharness\.app\.[\w.$]+\(([A-Za-z0-9_]+\.(?:java|kt)):([1-9][0-9]{0,4})\)',
-                        failure.text or '')
+    frames = FRAME.findall(CAUSE.split(failure.text or '', maxsplit=1)[0])
     file, line = next(((f, int(n)) for f, n in frames if f in TRANSFER_FRAMES), ('-', 0))
     return 'FAIL', EXCEPTION_TYPES.get(failure.get('type'), 'OTHER'), file, line
 
@@ -53,6 +71,7 @@ def summarize(p):
     transfer_cases=sorted(key for key in methods if key[0] in TRANSFER_CLASSES)
     assert len(transfer_cases)==12
     transfer_results={}
+    transfer_causes={}
     paths=sorted(reports.glob('TEST-*.xml')) if reports.is_dir() else []
     assert len(paths)<=4096
     for file in paths:
@@ -73,6 +92,8 @@ def summarize(p):
             if key in transfer_cases:
                 assert key not in transfer_results
                 transfer_results[key]=transfer_outcome(case,result)
+                if result is not None:
+                    transfer_causes[key]=transfer_cause(result)
             if key in fixture_cases:
                 assert key not in fixture_results
                 fixture_results[key]='FAIL' if result is not None else 'SKIPPED' if case.find('skipped') is not None else 'PASS'
@@ -93,6 +114,9 @@ def summarize(p):
     for cls,method in transfer_cases:
         status, kind, file, line = transfer_results.get((cls,method), ('NOT_REPORTED','NONE','-',0))
         print(f'B368_JVM_TRANSFER_CASE={cls}:{method}:{status}:{kind}:{file}:{line}')
+        if (cls,method) in transfer_causes:
+            inner, inner_file, inner_line = transfer_causes[cls,method]
+            print(f'B368_JVM_TRANSFER_CAUSE={cls}:{method}:{inner}:{inner_file}:{inner_line}')
     print('B368_JVM_XML_COUNTS='+':'.join(str(n) for n in counts.values()))
     print('B368_JVM_XML_CONTENT_SHA256='+digest.hexdigest())
     for (cls,category),count in sorted(failing.items())[:16]:
