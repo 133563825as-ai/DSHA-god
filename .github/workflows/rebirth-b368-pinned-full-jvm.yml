@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-pinned-full-jvm' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '5c2a3480db67d957f3dcc863c5980ae70e49df8d'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-pinned-full-jvm' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '0898602a33a2d18b86e3dab41a8c3331039ee044'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -13,6 +13,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Server-requested same-origin cooldown; stop before any supply activity.
+          cooldown_epoch=1795983186
+          now_epoch=$(/usr/bin/date -u +%s)
+          [[ "$now_epoch" =~ ^[1-9][0-9]{9}$ ]]
+          if (( now_epoch < cooldown_epoch )); then
+            echo B368_ROBO_COOLDOWN=HOLD
+            exit 1
+          fi
+          echo B368_ROBO_COOLDOWN=ELAPSED
           umask 077
           set +x
           p=$(mktemp -d "$RUNNER_TEMP/b368-restore-XXXXXXXX")

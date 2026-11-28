@@ -64,7 +64,7 @@ def summarize(p):
     assert allowed and methods
     assert reports.resolve()==reports
     digest=hashlib.sha256(); counts=dict(files=0,cases=0,failed=0,skipped=0,unreadable=0)
-    failing={}; named=set()
+    failing={}; named={}; declared_class_failures=declared_method_failures=0
     fixture_cases=(('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'completeProductionChainAppliesAllSpecializedStagesAndIsRepeatable'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'previousRuntimeGenerationCannotReceiveCurrentOverlayInPlace'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanRetirementRejectsModuleDriftAndPreservesOriginalBytes'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanHostMirrorContractSupportsRc5AndRc1FamilyOnly'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanRetirementRejectsUnknownVersionAndContractDrift'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'oldLanExactReplacementAndIdempotenceRemainStrict'), ('com.deepseekharness.app.util.ManagedPatchRegistryIntegrationTest', 'everyActiveModuleRepairsAsAWholeAndRetiredUiNeverRuns'))
     assert set(fixture_cases)<=methods
     fixture_results={}
@@ -104,10 +104,13 @@ def summarize(p):
                 category=('TIMEOUT' if 'Timeout' in kind else 'ASSERTION' if 'Assertion' in kind
                           else 'INITIALIZATION' if case.get('name')=='initializationError' else 'OTHER')
                 if cls in allowed and re.fullmatch(r'[A-Za-z0-9_.$]{1,140}',cls):
+                    declared_class_failures+=1
                     failing[cls,category]=failing.get((cls,category),0)+1
                     method=case.get('name','')
                     if (cls,method) in methods and re.fullmatch(r'[A-Za-z0-9_$]{1,90}',method):
-                        named.add((cls,method,category))
+                        declared_method_failures+=1
+                        key=(cls,method,category)
+                        named[key]=named.get(key,0)+1
             elif case.find('skipped') is not None:counts['skipped']+=1
     for cls,method in fixture_cases:
         print(f'B368_JVM_FIXTURE_CASE={cls}:{method}:{fixture_results.get((cls,method),"NOT_REPORTED")}')
@@ -119,10 +122,19 @@ def summarize(p):
             print(f'B368_JVM_TRANSFER_CAUSE={cls}:{method}:{inner}:{inner_file}:{inner_line}')
     print('B368_JVM_XML_COUNTS='+':'.join(str(n) for n in counts.values()))
     print('B368_JVM_XML_CONTENT_SHA256='+digest.hexdigest())
-    for (cls,category),count in sorted(failing.items())[:16]:
+    class_rows=sorted(failing.items())[:16]
+    method_rows=sorted(named.items())[:16]
+    for (cls,category),count in class_rows:
         print(f'B368_JVM_FAILED_CLASS={cls}:{category}:{count}')
-    for cls,method,category in sorted(named)[:16]:
+    for (cls,method,category),_ in method_rows:
         print(f'B368_JVM_FAILED_METHOD={cls}:{method}:{category}')
+    for label,rows,total,declared in (
+        ('CLASS',class_rows,len(failing),declared_class_failures),
+        ('METHOD',method_rows,len(named),declared_method_failures),
+    ):
+        shown=sum(count for _,count in rows)
+        # Row counts deduplicate identifiers; record counts retain testcase multiplicity.
+        print(f'B368_JVM_{label}_CENSUS={len(rows)}:{total}:{shown}:{declared-shown}:{counts["failed"]-declared}')
     state=p/'unit-state/tasks'
     names=[f.name for f in state.iterdir()] if state.is_dir() else []
     print(f'B368_JVM_HOOK_RECORDS={sum(n.endswith(".start.json") for n in names)}:{sum(n.endswith(".end.json") for n in names)}')
