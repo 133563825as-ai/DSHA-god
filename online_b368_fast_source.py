@@ -1,4 +1,4 @@
-"""Run the same ten registered source checks on Linux; print only counts and digests."""
+"""Run eight additional registered source checks on Linux; print only counts and digests."""
 import hashlib
 import json
 import os
@@ -19,9 +19,7 @@ def git(*args):
 
 assert git('rev-parse', 'HEAD', 'HEAD^{tree}').decode().split() == [commit, tree]
 assert not git('status', '--porcelain=v1', '--untracked-files=all') and not git('remote')
-labels = ('test-ci-toolchain.py', 'test-ui-language-catalog.py', 'test-sunset-ci-inputs.py',
-          'test-runtime-descriptor-inputs.py', 'test-runtime-input-contract.py', 'test-core-boundaries.py',
-          'test-ui-i18n.py', 'test-runtime-descriptor-source.py', 'test-release-identity.py', 'test-validation-inputs.py')
+labels = ('test-source-layout.py', 'test-unit-test-contract.py', 'test-generate-changelog.py', 'test-ci-assets.py', 'test-release-names.py', 'test-source-text.py', 'test-ci-handoff.py', 'test-robolectric-sdks.py')
 paths = ['tools/' + name for name in labels]
 registered = json.loads((repo / 'tools/host-tests.manifest.json').read_bytes())['tests']
 rows = [r for r in registered if r['stage'] == 'fast' and r['path'] in paths]
@@ -30,7 +28,7 @@ out = p / 'fast'
 with (p / 'fast.log').open('xb') as log:
     run = sp.run([sys.executable, '-sB', 'tools/run-host-tests.py', '--stage', 'fast', '--output', out,
                   *sum((['--only', name] for name in labels), [])], cwd=repo, stdout=log, stderr=sp.STDOUT,
-                 timeout=240)
+                 timeout=1200)
 report = json.loads((out / 'manifest.json').read_bytes())
 assert report['requestedStage'] == 'fast' and report['runtimeFixtureVerification'] == []
 assert [r['path'] for r in report['tests']] == paths
