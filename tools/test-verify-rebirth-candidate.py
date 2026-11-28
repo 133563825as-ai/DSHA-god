@@ -393,9 +393,12 @@ class IdentityFile(unittest.TestCase):
 
 def report_tools():
     # 纯报告夹具不声称本机工具已执行；实际 CLI 接线另用临时文件 + subprocess mock 核验。
-    file = {"path": "/synthetic/tool", "realPath": "/synthetic/tool", "sha256": "ab" * 32}
+    root = Path.cwd().anchor
+    tool = str(Path(root) / "synthetic" / "tool")
+    build_tools = str(Path(root) / "synthetic" / "build-tools")
+    file = {"path": tool, "realPath": tool, "sha256": "ab" * 32}
     return {"buildTools": {"version": "37.0.0", "source": "explicit",
-                           "path": "/synthetic/build-tools", "realPath": "/synthetic/build-tools"},
+                           "path": build_tools, "realPath": build_tools},
             "aapt2": dict(file), "java": dict(file),
             "apksigner": {"invocation": "java-jar", "wrapperExecuted": False,
                           "wrapper": dict(file), "jar": dict(file)}}
@@ -594,10 +597,11 @@ class Cli(unittest.TestCase):
 
         def signer(command, **kwargs):
             commands.append(command)
-            self.assertEqual(command, [str(java_home / "bin" / ("java.exe" if VERIFY.os.name == "nt" else "java")),
-                                      "-jar", str(paths["jar"]), "verify", "--verbose", "--print-certs", str(self.apk)])
+            java = java_home / "bin" / ("java.exe" if VERIFY.os.name == "nt" else "java")
+            self.assertEqual(command, [str(java), "-jar", str(paths["jar"]), "verify",
+                                      "--verbose", "--print-certs", str(self.apk)])
             if mutate:
-                target = paths.get(mutate) or java_home / "bin" / "java"
+                target = java if mutate == "java" else paths[mutate]
                 target.write_bytes(target.read_bytes() + b"-changed-during-inspection")
             output = probe(returncode=0, certificates=(SIGNED_CERT,))["output"] if signed else clean_probe()["output"]
             return VERIFY.subprocess.CompletedProcess(command, 0 if signed else 1, stdout=output, stderr="")
