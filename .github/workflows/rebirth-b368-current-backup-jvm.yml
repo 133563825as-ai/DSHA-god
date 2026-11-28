@@ -1,15 +1,15 @@
-name: Rebirth b368 offline update JVM identity comparison
+name: Rebirth b368 offline backup JVM identity comparison
 on:
   push:
-    branches: [validate/rebirth-b368-current-update-jvm]
+    branches: [validate/rebirth-b368-current-backup-jvm]
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-current-update-jvm' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '24e3fe6078f1a2c6a3dcc9d6574dfbf030953e70'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-current-backup-jvm' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Run the original update JVM tests in both identities
+      - name: Run the original backup JVM tests in both identities
         shell: bash
         run: |
           set -euo pipefail

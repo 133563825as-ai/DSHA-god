@@ -9,9 +9,9 @@ import subprocess as sp
 import sys
 from xml.etree import ElementTree as ET
 
-CASES = {'UpdateEngineCheckTest': 8, 'UpdateOwnershipTest': 20}
-METHODS = {'UpdateEngineCheckTest': ['rebirthCandidateNeverChecksRestoresDownloadsOrInstallsOfficialUpdates', 'legacyStartupHooksNeverCheckOrPromptButManualCheckStillWorks', 'absentFeedAndNoPublishedReleaseHaveNormalEmptyStates', 'legacyApplicationAndMissingAssetNeverBecomeInstallCandidates', 'certificateFailureIsUnknownThenARetryCanConfirmNoUpdate', 'serverFailureKeepsTheLastVerifiedChannelCandidate', 'switchingChannelWhileCheckingSupersedesTheStaleCheck', 'cancelAfterSwitchingDoesNotStartAnotherCheck'], 'UpdateOwnershipTest': ['applicationFacadesShareExactlyOneEngineAndQueue', 'buildSelectedUpdaterHonorsOfficialChannelBoundary', 'legacyJavaNullInputsKeepTheirOriginalShapeAndBehavior', 'dispatchedInstallerWithUnknownOutcomeIsNotClaimedAgain', 'retainedStoreAndLanguageChangeDoNotRequeueOrReclaimInstallation', 'clearedPageCannotPublishOrClaimAnOldCallback', 'replacementCandidateWithSameDigestDoesNotInheritOldClaim', 'channelChangeAfterVerificationInvalidatesClaim', 'pendingInstallationBlocksAllNewPageWork', 'processRebuildReportsInterruptedVerificationWithoutReplayingIt', 'serviceRedeliveryQueuesOneDownloadAndCancelPreventsFurtherResume', 'permissionCallbacksConsumeOnlyTheirOwnGenerationAndKind', 'unknownPermissionReceiptRetiresItsTicketWithoutStartingAnything', 'serviceCancelInvalidatesPermissionEvenWhenCandidateAndApkAreUnchanged', 'oldInstallPermissionResultCannotConsumeOrCancelANewerSameCandidateRequest', 'rebuiltPageKeepsTheOriginalPermissionButAProcessMarkerCannotRecreateIt', 'processRebuildReportsInterruptedDownloadPermissionWithoutReplayingIt', 'oldVerificationCannotOverwriteFailureOrANewerExplicitRequest', 'exhaustedOrCorruptPermissionCounterNeverReusesAnOldSystemRequestCode', 'lostReadyReceiptObservesExistingApkWithoutRepeatingDownloadOrSkippingVerification']}
-PACKAGE = 'com.deepseekharness.app.core.'
+CASES = {'BackupDirectoryTargetTest': 7, 'OneClickBackupLifecycleTest': 9, 'RetainedCatalogueTest': 29}
+METHODS = {'BackupDirectoryTargetTest': ['createsUniqueNewLeafWithoutDirectoryEnumerationAndDiscardsOnlyThatLeaf', 'completedWriteIsRetainedEvenWhenLaterStateReportingFails', 'cancelledBeforeCreationNeverTouchesProvider', 'revokedOrReadOnlyDirectoryCannotCreateAFile', 'providerReturningAnotherNameCannotCauseAnExistingBackupDeletion', 'providerReturningNonemptyObjectCannotOverwriteOrDeleteIt', 'providerReturningDirectoryItselfNeverGetsDeleted'], 'OneClickBackupLifecycleTest': ['doubleTapAndBusyJobNeverSubmitTwice', 'constructorAndRepeatedLiveDataReadsNeverReplayAJob', 'destinationRequestAndViewRecreationDoNotSubmitTwice', 'cancellingDestinationPreparationDoesNotCreateOrReplayAnExport', 'cancellingQueuedPreparationCannotStartAJob', 'destinationFailureIsExplicitAndNeverFallsBackToPrivateSuccessOrRetry', 'savedDirectoryGrantIsReusedOnlyByTheLegacyDestinationRoute', 'missingDirectoryGrantRequiresSelectionOnlyOnTheLegacyRoute', 'delayedOldCancelCannotCancelTheNewNativeJob'], 'RetainedCatalogueTest': ['oldTreeCanBeReadWithoutBashAndDoesNotReadCurrentData', 'unknownRecordDoesNotHideReadableOldTree', 'corruptedMarkerRemainsUnknownAndCannotAuthorizeRestore', 'selectedPersonalOriginalRestoresAsASeparateProjectRoot', 'settingsOnlyRestoreHasInspectableExportableEntriesForEveryProfile', 'migratedAndRestoredLegacyPresetsRemainAccessibleWithoutActivation', 'currentGenerationPresetNamesStayVisibleAndLegacyHexNamesStillRead', 'retainedApplicationExportOmitsMachineHeadersAndLegacyNativeKeyWithoutEditingOriginals', 'legacyRc1IndexWithExplicitStatusStaysReadable', 'migrationExpectedCollectionMustBeIndependentAndComplete', 'realPythonCurrentShapeIsProjectedWithoutStatusAndStaysExportable', 'realPendingPythonPreparationIsVisibleAsRetainedNotUnreadable', 'missingExpectedEvidenceIsUnknownWithReasonAndStillReadOnlyExportable', 'checkpointWithoutProvenanceCannotClaimHistoricalCompletion', 'checkpointMustBindBothGenerationAndSourceSha', 'malformedExpectedSectionsCannotUseOtherwiseTrustedCheckpoint', 'expectedCollectionMustMatchAllLedgerSections', 'validLedgerExpectedCollectionDoesNotRequireCheckpoint', 'matchingProvenanceCheckpointSuppliesLegacyExpectedCollection', 'ledgerIdentityAndUnknownSectionStateHaveReasons', 'fullPendingOrConflictLedgerRemainsPendingRetry', 'noSettingsInputDoesNotRequireLedgerEvidence', 'missingHostCurrentIndexIsUnknownNotRetained', 'realPythonLedgerMustBindCurrentSourceSha', 'completedBackupHistoryStaysVisibleInRetainedCatalogue', 'duplicateVerifiedBackupDirectoriesRemainVisibleAndUnactionable', 'completedPluginHistoryBeyond256HasEveryPageAndDeletionOriginal', 'cursorDetectsVisibleHistoryChangeAndKeepsOnlyRequestedPage', 'thousandHistoryBatchLookupScansOnceAndReportsPerKeyProblems']}
+PACKAGE = 'com.deepseekharness.app.backup.'
 
 
 def readback(repo, mode, code):
@@ -42,10 +42,6 @@ def readback(repo, mode, code):
         tests = list(suite.iter('testcase'))
         assert all(t.get('classname') == cls for t in tests)
         assert sorted(t.attrib.get('name') for t in tests) == sorted(METHODS[short])
-        if short == 'UpdateOwnershipTest':
-            boundary, = [t for t in tests if t.attrib.get('name') == 'buildSelectedUpdaterHonorsOfficialChannelBoundary']
-            status = 'PASS' if all(boundary.find(k) is None for k in ('failure','error','skipped')) else 'FAIL'
-            print(f'B368_UPDATE_BOUNDARY={mode}:{status}',flush=True)
         failed = sum(t.find('failure') is not None or t.find('error') is not None for t in tests)
         for test in tests:
             failure = test.find('failure')
@@ -60,7 +56,12 @@ def readback(repo, mode, code):
             category=('ASSERTION' if 'Assertion' in exception else 'TIMEOUT' if 'Timeout' in exception else 'OTHER')
             frame = re.search(r'(?m)^\s*at '+re.escape(cls)+r'\.([A-Za-z0-9_$]+)\('+re.escape(short)+r'\.java:([1-9][0-9]{0,4})\)',failure.text or '')
             line=int(frame[2]) if frame else 0
-            print(f'B368_UPDATE_FAILURE={mode}:{short}:{method}:{category}:{line}',flush=True)
+            print(f'B368_BACKUP_FAILURE={mode}:{short}:{method}:{category}:{line}',flush=True)
+            if short=='RetainedCatalogueTest' and method=='checkpointMustBindBothGenerationAndSourceSha':
+                msg=failure.get('message','')
+                if re.search(r'\bSETTINGS_CHECKPOINT_IDENTITY\b',msg):
+                    print(f'B368_BACKUP_CHECKPOINT={mode}:SETTINGS_CHECKPOINT_IDENTITY',flush=True)
+
         skipped = sum(t.find('skipped') is not None for t in tests)
         counts[short] = (len(tests), failed, skipped)
         print(f'B368_IDENTITY_CLASS={mode}:{short}:{len(tests)}:{failed}:{skipped}:{hashlib.sha256(raw).hexdigest()}', flush=True)
