@@ -9,9 +9,9 @@ import subprocess as sp
 import sys
 from xml.etree import ElementTree as ET
 
-CASES = {'DownloadServiceBehaviorTest': 5, 'TransferPublisherBehaviorTest': 7}
-METHODS = {'DownloadServiceBehaviorTest': ['idleNullRestartIsNotStickyCreatesLowImportanceChannelAndTakesNoWakeLock', 'activeNotificationHasProgressAndImmutableWorkingPauseCancelActions', 'repeatedStartsReuseNonReferenceCountedWakeLockAndDestroyRemovesObserver', 'retiringServiceCannotPauseNewAdmissionAndCurrentServiceTimeoutKeepsManualResume', 'deniedForegroundPausesQueueWithoutWakeLockOrAutomaticRetryAndIsNotSticky'], 'TransferPublisherBehaviorTest': ['mediaJournalPrecedesOpenAndReadbackPrecedesVisibilityAndLockedCompletion', 'sameLengthCorruptReadbackCannotCommitAndLeavesExactPendingRow', 'failedPendingJournalDeletesOnlyNewMediaRowBeforeOpeningAnyStream', 'rejectedVisibilityUpdateKeepsPendingBytesWithoutCompletion', 'failedCompleteJournalPreservesAlreadyVisibleVerifiedDestination', 'cancellationAfterReadbackBeforeGateCannotMakeDestinationVisible', 'failedSaveAsJournalPreservesCallerDocumentWithoutOpeningOrDeletingIt']}
-PACKAGE = 'com.deepseekharness.app.transfer.'
+CASES = {'core.DeviceGrantsTest': 9, 'saf.SafGrantLedgerTest': 21}
+METHODS = {'core.DeviceGrantsTest': ['globalOnlyBypassesAskWithoutGrantingSmsAndRevokesBeforePublication', 'malformedStatusDoesNotBecomeOffOrRestartAnOldRevision', 'readFailureIsVisibleAndDoesNotOverwriteTheRecordOrRestoreOn', 'failedCommitStaysVisibleAcrossReadsAndExplicitRetryUsesANewRevision', 'smsRevokesBeforePublishingAndHasNoImportedAuthority', 'smsMutationFencesDeviceSnapshotBeforeItsExistingInvalidatorAndWrite', 'failedSmsCommitKeepsOriginalReturnAndDoesNotPublishASecondGrant', 'modeAndExactRulesPersistAcrossOwnersAndInvalidateBeforePublication', 'privilegedExecutionIsOffByDefaultRevocableAndFailsClosedWhenUnreadable'], 'saf.SafGrantLedgerTest': ['beginTakeCreatesPendingRecordWithFreshEpoch', 'commitTakeActivatesRecordWithTakenAndAcquiredFlags', 'commitWithoutPendingIsRejectedWithoutStateChange', 'beginTakeLimitsTreesButAllowsRetakingAnExistingOne', 'abortTakeRemovesPendingAndIsIdempotent', 'abortTakeDoesNotRemoveActiveGrant', 'forgetRemovesRecordAndMakesOldIdUnresolvable', 'retakenTreeGetsNewEpochSoOldEpochCannotResolve', 'abortingRetakeRestoresPreviousActiveGrant', 'abortingRetakeRestoresPreviousMetadata', 'abortingFirstTakeRemovesRecordWithoutPrevious', 'releasingStateHidesGrantUntilReleaseRetryFinishes', 'beginTakeOnReleasingGrantIsRejectedToAvoidLosingReleaseRetry', 'beginTakeOnPendingGrantIsRejectedAndKeepsOldUsageEvidence', 'beginTakeOnFirstPendingGrantIsRejectedWithoutLosingNewBits', 'metadataUpdateDoesNotChangeFlagsOrEpoch', 'userWritePreferenceIsScopedToTheGrant', 'refreshSystemFlagsKeepsRecordButMarksItInvalid', 'invalidArgumentsAreRejectedWithoutRevisionOrEpochChange', 'recordsAreSortedByShortIdForStablePersistence', 'shortIdMatchesTheExistingBridgeAlgorithm']}
+PACKAGE = 'com.deepseekharness.app.'
 
 
 def readback(repo, mode, code):
@@ -54,9 +54,9 @@ def readback(repo, mode, code):
                 continue
             exception = failure.attrib.get('type','')
             category=('ASSERTION' if 'Assertion' in exception else 'TIMEOUT' if 'Timeout' in exception else 'OTHER')
-            frame = re.search(r'(?m)^\s*at '+re.escape(cls)+r'\.([A-Za-z0-9_$]+)\('+re.escape(short)+r'\.java:([1-9][0-9]{0,4})\)',failure.text or '')
+            frame = re.search(r'(?m)^\s*at '+re.escape(cls)+r'\.([A-Za-z0-9_$]+)\('+re.escape(short.rsplit('.',1)[-1])+r'\.java:([1-9][0-9]{0,4})\)',failure.text or '')
             line=int(frame[2]) if frame else 0
-            print(f'B368_TRANSFER_FAILURE={mode}:{short}:{method}:{category}:{line}',flush=True)
+            print(f'B368_FIXTURE_FAILURE={mode}:{short}:{method}:{category}:{line}',flush=True)
         skipped = sum(t.find('skipped') is not None for t in tests)
         counts[short] = (len(tests), failed, skipped)
         print(f'B368_IDENTITY_CLASS={mode}:{short}:{len(tests)}:{failed}:{skipped}:{hashlib.sha256(raw).hexdigest()}', flush=True)
@@ -91,6 +91,10 @@ def main():
         home = p/(mode+'-gradle-home'); home.mkdir()
         env = dict(os.environ,GRADLE_USER_HOME=str(home))
         lane = p/('compare-'+mode); lane.mkdir()
+        plan_path = lane/'plan.json'
+        sp.check_output(py+['tools/unit_test_contract.py','plan','--root',repo,'--output',plan_path],cwd=repo,timeout=120)
+        assert hashlib.sha256(plan_path.read_bytes()).hexdigest() == '36e8e21fed962c0b7814e87bb267fc1dd9fcf7cf455681772955b09d41c33864'
+        print(f'B368_FIXTURE_PLAN={mode}:36e8e21fed962c0b7814e87bb267fc1dd9fcf7cf455681772955b09d41c33864',flush=True)
         flags = list(opts)
         if mode == 'mod':
             flags.remove('-Pdsha.identity=rebirth'); flags.remove('-Pdsha.rebirthCandidate=true')
@@ -112,7 +116,7 @@ def main():
             for label,pattern in {'CACHE_MISS':r'available for offline mode','RESOLVER':r'Could not resolve|Could not find',
                                   'TEST_FAILURE':r'There were failing tests','CONVENTION':r'DSHA_(?:ANDROID_OPTIONS|RESOURCE_SOURCE_ROOT|EXPECTED_TEST_TASK)'}.items():
                 if re.search(pattern,text):print(f'B368_IDENTITY_DIAG={mode}:{label}',flush=True)
-        rows.append(readback(repo, mode, rc))
+        rows.append(readback(repo, mode, rc) and rc == 0)
     if not all(rows):
         return 1
     print('B368_IDENTITY_COMPARISON=COMPLETE',flush=True)
