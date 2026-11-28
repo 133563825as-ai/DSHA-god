@@ -273,12 +273,14 @@ public class RetainedCatalogueTest {
     String folder = "rc1-migration-state/generations/" + fixture.generation + "/";
     File reuse = new File(temp.getRoot(), folder + "reuse.json");
     var checkpoint = backupJson(reuse);
-    var dataRoot = new LinkedHashMap<>((Map<?, ?>) checkpoint.get("dataRoot"));
+    var dataRoot = (Map<?, ?>) checkpoint.get("dataRoot");
+    assertEquals(Set.of("path", "device", "inode"), dataRoot.keySet());
     assertEquals(fixture.home.getAbsolutePath(), checkpoint.get("dshHome"));
     assertEquals(checkpoint.get("dshHome"), dataRoot.get("path"));
     checkpoint.put("dshHome", "/root/.dsh");
-    dataRoot.put("path", "/root/.dsh");
-    checkpoint.put("dataRoot", dataRoot);
+    checkpoint.put(
+        "dataRoot",
+        Map.of("path", "/root/.dsh", "device", dataRoot.get("device"), "inode", dataRoot.get("inode")));
     put(folder + "reuse.json", json(checkpoint));
     var entry = migration(catalog, "rc1-migration-state");
     assertEquals("HISTORICAL_COMMITTED", entry.status);
