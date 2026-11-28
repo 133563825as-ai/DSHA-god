@@ -88,8 +88,17 @@ public class SafGrantLedgerTest {
   @Test
   public void beginTakeLimitsTreesButAllowsRetakingAnExistingOne() {
     SafGrantLedger ledger = SafGrantLedger.empty();
-    for (int index = 0; index < SafCapabilityLimits.MAX_TREES; index++)
-      ledger = ledger.beginTake(SafTestSupport.treeUri(index), "app", "label", 0, 1, 1_000L).ledger;
+    for (int index = 0; index < SafCapabilityLimits.MAX_TREES; index++) {
+      String tree = SafTestSupport.treeUri(index);
+      SafGrantLedger.Change pending =
+          ledger.beginTake(tree, "app", "label", 0, SafGrantRecord.READ, 1_000L);
+      assertTrue(pending.accepted());
+      SafGrantLedger.Change active =
+          pending.ledger.commitTake(tree, SafGrantRecord.READ, SafGrantRecord.READ, true, 2_000L);
+      assertTrue(active.accepted());
+      assertEquals(SafGrantRecord.State.ACTIVE, active.ledger.findByUri(tree).state());
+      ledger = active.ledger;
+    }
     long revision = ledger.revision();
 
     SafGrantLedger.Change ninth =

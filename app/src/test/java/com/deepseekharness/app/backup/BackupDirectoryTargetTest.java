@@ -158,7 +158,10 @@ public final class BackupDirectoryTargetTest {
       assertExportDisabled(
           () ->
               BackupDirectoryTarget.create(
-                  RuntimeEnvironment.getApplication().getContentResolver(), Uri.parse(TREE), NAME, c));
+                  RuntimeEnvironment.getApplication().getContentResolver(),
+                  Uri.parse(TREE),
+                  NAME,
+                  c));
       return;
     }
     assertThrows(

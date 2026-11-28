@@ -124,12 +124,21 @@ public final class UpdateOwnershipTest {
   public void buildSelectedUpdaterHonorsOfficialChannelBoundary() throws Exception {
     // prepare() left a synthetic ready receipt. Use the actual build-selected constructor here.
     var selectedQueue = new Queue();
-    var selected = new UpdateEngine(app, (url, offset) -> {
-      throw new AssertionError("identity fixture must not open the official transport");
-    }, selectedQueue);
-    var page = new UpdateRepository(app, selected, selectedQueue, () -> {
-      throw new AssertionError("blocked installation must not reach the verifier");
-    });
+    var selected =
+        new UpdateEngine(
+            app,
+            (url, offset) -> {
+              throw new AssertionError("identity fixture must not open the official transport");
+            },
+            selectedQueue);
+    var page =
+        new UpdateRepository(
+            app,
+            selected,
+            selectedQueue,
+            () -> {
+              throw new AssertionError("blocked installation must not reach the verifier");
+            });
     if (BuildConfig.REBIRTH_CANDIDATE) {
       assertFalse(selected.hasTask());
       assertNull(page.state().getValue().release);
@@ -148,7 +157,8 @@ public final class UpdateOwnershipTest {
       selected.download();
       selected.runDownload();
       assertFalse(selected.shouldResume());
-      assertEquals("REBIRTH_OFFICIAL_UPDATES_DISABLED",
+      assertEquals(
+          "REBIRTH_OFFICIAL_UPDATES_DISABLED",
           assertThrows(IOException.class, selected::installableApk).getMessage());
     } else {
       assertTrue(selected.hasTask());

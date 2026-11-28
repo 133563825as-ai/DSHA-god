@@ -280,7 +280,13 @@ public class RetainedCatalogueTest {
     checkpoint.put("dshHome", "/root/.dsh");
     checkpoint.put(
         "dataRoot",
-        Map.of("path", "/root/.dsh", "device", dataRoot.get("device"), "inode", dataRoot.get("inode")));
+        Map.of(
+            "path",
+            "/root/.dsh",
+            "device",
+            dataRoot.get("device"),
+            "inode",
+            dataRoot.get("inode")));
     put(folder + "reuse.json", json(checkpoint));
     var entry = migration(catalog, "rc1-migration-state");
     assertEquals("HISTORICAL_COMMITTED", entry.status);
@@ -363,7 +369,8 @@ public class RetainedCatalogueTest {
             .entrySet()) {
       var checkpoint = retainedCheckpoint();
       checkpoint.put(change.getKey(), change.getValue());
-      assertUnknown(retainedMigration(retainedLedger(), checkpoint), "SETTINGS_CHECKPOINT_IDENTITY");
+      assertUnknown(
+          retainedMigration(retainedLedger(), checkpoint), "SETTINGS_CHECKPOINT_IDENTITY");
     }
   }
 

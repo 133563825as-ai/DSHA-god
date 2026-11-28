@@ -1,6 +1,7 @@
 package com.deepseekharness.app.core;
 
 import android.content.SharedPreferences;
+import com.deepseekharness.app.BuildConfig;
 import com.deepseekharness.app.util.ScreenConfirmationPolicy;
 import org.junit.Test;
 import java.lang.reflect.Proxy;
@@ -301,6 +302,10 @@ public final class DeviceGrantsTest {
 
   @Test
   public void privilegedExecutionIsOffByDefaultRevocableAndFailsClosedWhenUnreadable() {
+    if (BuildConfig.REBIRTH_CANDIDATE) {
+      assertTrialPrivilegedExecutionRefusesEnableWithoutAccessingPreferences();
+      return;
+    }
     var values = new HashMap<String, Object>();
     var prefs = preferences(values);
     var grants = new DeviceGrants(prefs, () -> {});
@@ -314,5 +319,26 @@ public final class DeviceGrantsTest {
     var failing = preferences(values, unreadable, new java.util.concurrent.atomic.AtomicBoolean());
     unreadable.set(true);
     assertFalse(new DeviceGrants(failing, () -> {}).privilegedExecutionAllowed());
+  }
+
+  private static void assertTrialPrivilegedExecutionRefusesEnableWithoutAccessingPreferences() {
+    var prefs =
+        (SharedPreferences)
+            Proxy.newProxyInstance(
+                SharedPreferences.class.getClassLoader(),
+                new Class<?>[] {SharedPreferences.class},
+                (proxy, method, args) -> {
+                  throw new AssertionError("Trial must not reach preferences: " + method.getName());
+                });
+    var grants = new DeviceGrants(prefs, () -> {});
+    assertFalse(grants.privilegedExecutionAllowed());
+    assertFalse(grants.setPrivilegedExecutionAllowed(true));
+
+    var previous = new HashMap<String, Object>(Map.of("privileged_execution_v1", true));
+    var legacy = new DeviceGrants(preferences(previous), () -> {});
+    assertFalse(legacy.privilegedExecutionAllowed());
+    assertTrue(legacy.setPrivilegedExecutionAllowed(false));
+    assertEquals(Boolean.FALSE, previous.get("privileged_execution_v1"));
+    assertFalse(legacy.privilegedExecutionAllowed());
   }
 }
