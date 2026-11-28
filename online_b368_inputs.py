@@ -14,8 +14,8 @@ import time
 import urllib.error
 import urllib.request
 
-C='68e1425caf0aac6459df873cb65a7f885b5d2f8e'
-T='2316c0865bf45c2c7a5eff8dd3076acb68bb4128'
+C='108434b41468258f99d881ad6d447027990d9914'
+T='14c8aa1b5c8da62188ae9f731bbe7a05fc8ecb18'
 RUNTIME='c1bd68330a10776f304a92a19d8f82c184c1abf523275a9e28dbb2c2e764e4fe'
 BASELINE_TAR='f6d3a99c15eb75b5e1f6335aea0a4611203ee3409884fc32d77b9933f5d2262f'
 DESCRIPTOR='app/src/main/assets/runtime-descriptor.json'
@@ -153,9 +153,9 @@ def offline(p):
     print('B368_FACADE_HANDOFF_TAR='+result['tarSha256'])
     body=(hd/'handoff.json').read_bytes()
     assert json.loads(body)['commit']==C and body.count(C.encode())==1
-    projected=body.replace(C.encode(),b'2d5ba2838bdfb2a7019cad8b9f7e23a2f934c30d',1)
-    assert hashlib.sha256(projected).hexdigest()=='c08baf87d1c1be36d173454b570b96441a90ae7c881bf340125572994bf8900e'
-    assert hashlib.sha256(body).hexdigest()!='c08baf87d1c1be36d173454b570b96441a90ae7c881bf340125572994bf8900e'
+    projected=body.replace(C.encode(),b'68e1425caf0aac6459df873cb65a7f885b5d2f8e',1)
+    assert hashlib.sha256(projected).hexdigest()=='12132dd628a216c70a4bd53a80b3fc3783f5c6eeacd46a08507d62c9603fe315'
+    assert hashlib.sha256(body).hexdigest()!='12132dd628a216c70a4bd53a80b3fc3783f5c6eeacd46a08507d62c9603fe315'
     print('B368_PINNED_MANIFEST_PROJECTION=PASS')
     print('B368_FACADE_HANDOFF_MANIFEST='+digest(hd/'handoff.json'))
     print('B368_FACADE_HANDOFF_DESCRIPTOR='+NEW_DESCRIPTOR)
