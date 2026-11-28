@@ -1,15 +1,15 @@
-name: Rebirth b368 current JVM x64 runtime fixtures
+name: Rebirth b368 fast gates on reconstructed same-candidate inputs
 on:
   push:
-    branches: [validate/rebirth-b368-current-jvm-x64-fixtures]
+    branches: [validate/rebirth-b368-current-rebuilt-fast]
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-current-jvm-x64-fixtures' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-current-rebuilt-fast' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - name: Rebuild and validate only the original JVM runtime fixtures
+      - name: Run eight fast gates on rebuilt locked inputs
         shell: bash
         run: |
           set -euo pipefail
@@ -65,7 +65,7 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-            for f in baseline-runtime-descriptor.json online_b368_jvm_x64_fixture.py; do
+            for f in baseline-runtime-descriptor.json online_b368_fast_rebuilt_inputs.py; do
               git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"
             done
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
@@ -114,28 +114,12 @@ jobs:
           grep -Fxq "B368_FACADE_HANDOFF_MANIFEST=47dbb82b3e5c11d4bc8b1a9516225d2413bc08c410096bf396cb74b26ba397a0" "$p/new-handoff.summary"
           grep -Fxq "B368_FACADE_HANDOFF_DESCRIPTOR=d81d53a901eb819691ac729411b2f7f7bd8763a352b4d6caee0225defeacf6ea" "$p/new-handoff.summary"
           grep -Fx B368_PINNED_MANIFEST_PROJECTION=PASS "$p/new-handoff.summary"
-          stage=X64_PUBLIC_SUPPLY
-          mkdir "$p/x64"
-          rc=0
-          env -i PATH=/usr/bin:/bin HOME="$p/home" /usr/bin/python3 -IB "$p/online_b368_inputs.py" acquire-x64 "$p" >>"$out" 2>&1 || rc=$?
-          if [[ -f "$p/x64/npm-status" ]]; then
-            grep -Ex 'B368_NPM_(OK|HTTP_(302|403|404|429|500|502|503|504|OTHER)|TRANSPORT|TIMEOUT|RESPONSE_OR_SRI|LOCAL_OR_FORMAT)=[0-9]{1,3}' "$p/x64/npm-status" | sed 's/^B368_NPM_/B368_X64_NPM_/'
-          fi
-          ((rc == 0)) || exit "$rc"
-          stage=X64_OFFLINE_VERIFY
-          available=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
-          [[ "$available" -ge 7168 && $(df -PB1 "$p" | awk 'NR==2 {print $4}') -gt $((30*1024*1024*1024)) ]]
+          stage=OFFLINE_REBUILT_FAST
           sudo -n /usr/bin/unshare -n /bin/bash -ec '
             uid=$1; gid=$2; p=$3
             /usr/sbin/ip link set lo up
             test "$(/usr/sbin/ip -o link | wc -l)" = 1
             test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
-            exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
-              PATH="$p/node-v24.19.0-linux-x64/bin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_ALLOW_PROTOCOL=file \
-              PYTHONNOUSERSITE=1 npm_config_userconfig="$p/home/user.npmrc" npm_config_globalconfig="$p/home/global.npmrc" \
-              npm_config_offline=true npm_config_update_notifier=false npm_config_ignore_scripts=true \
-              /usr/bin/python3 -sB "$p/online_b368_jvm_x64_fixture.py" "$p"
-          ' verify "$uid" "$gid" "$p" >"$p/jvm-x64.summary" 2>>"$out"
-          grep -Ex 'B368_JVM_X64_FIXTURE=(raw|managed):682:[a-f0-9]{64}' "$p/jvm-x64.summary"
-          printf 'B368_JVM_X64_ONLY=PASS\nB368_FORMAL_ADMISSION=false\n'
+            exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i               PATH=/usr/bin:/bin HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8               GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_ALLOW_PROTOCOL=file               /usr/bin/python3 -sB "$p/online_b368_fast_rebuilt_inputs.py" "$p"
+          ' fast "$uid" "$gid" "$p" 2>>"$out"
+          printf 'B368_FORMAL_ADMISSION=false\n'
