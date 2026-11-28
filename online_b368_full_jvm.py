@@ -8,12 +8,14 @@ import socket
 import subprocess as sp
 import sys
 
+from online_b368_jvm_x64_fixture import check as check_x64
+
 p, gradle, commit, tree, *opts = sys.argv[1:]
 p = Path(p)
 repo = p/'receiver'
 assert __debug__ and os.getuid() != 0 and socket.if_nameindex() == [(1, 'lo')]
 assert 'NoNewPrivs:\t1\n' in Path('/proc/self/status').read_text()
-assert p.resolve() == p and not (repo/'app/build').exists()
+assert p.resolve() == p and list((repo/'app/build').iterdir()) == [repo/'app/build/test-runtimes']
 
 def digest(path):
     with path.open('rb') as f:
@@ -26,6 +28,9 @@ def git(*args):
 
 assert git('rev-parse','HEAD','HEAD^{tree}').decode().split() == [commit,tree]
 assert not git('status','--porcelain=v1','--untracked-files=all') and not git('remote')
+fixture=check_x64(p,False)
+os.environ['DSHA_TEST_RUNTIME']=fixture['raw']
+os.environ['DSHA_TEST_MANAGED_RUNTIME']=fixture['managed']
 
 def phase(name, args):
     log=p/('full-'+name+'.log')
@@ -69,6 +74,8 @@ cmd=py+[p/'online_b368_compile_monitor.py',p,gradle,*opts,'--offline','--rerun-t
         'verifyDshaBuildConventions',':app:testStandardDebugUnitTest']
 rc=sp.run(cmd,cwd=repo).returncode
 print(f'B368_FULL_JVM_GRADLE_EXIT={rc}',flush=True)
+assert check_x64(p,False)==fixture
+print('B368_JVM_X64_RESEALED=PASS',flush=True)
 if rc != 0:
     raise SystemExit(rc)
 phase('verify',contract+['verify',*origin,'--baseline','ci/unit-test-baseline.json','--output',aggregate])

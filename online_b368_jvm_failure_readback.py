@@ -20,6 +20,9 @@ def summarize(p):
     assert reports.resolve()==reports
     digest=hashlib.sha256(); counts=dict(files=0,cases=0,failed=0,skipped=0,unreadable=0)
     failing={}; named=set()
+    fixture_cases=(('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'completeProductionChainAppliesAllSpecializedStagesAndIsRepeatable'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'previousRuntimeGenerationCannotReceiveCurrentOverlayInPlace'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanRetirementRejectsModuleDriftAndPreservesOriginalBytes'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanHostMirrorContractSupportsRc5AndRc1FamilyOnly'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanRetirementRejectsUnknownVersionAndContractDrift'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'oldLanExactReplacementAndIdempotenceRemainStrict'), ('com.deepseekharness.app.util.ManagedPatchRegistryIntegrationTest', 'everyActiveModuleRepairsAsAWholeAndRetiredUiNeverRuns'))
+    assert set(fixture_cases)<=methods
+    fixture_results={}
     paths=sorted(reports.glob('TEST-*.xml')) if reports.is_dir() else []
     assert len(paths)<=4096
     for file in paths:
@@ -36,6 +39,10 @@ def summarize(p):
             counts['cases']+=1
             result=case.find('failure')
             if result is None:result=case.find('error')
+            key=case.get('classname',''),case.get('name','')
+            if key in fixture_cases:
+                assert key not in fixture_results
+                fixture_results[key]='FAIL' if result is not None else 'SKIPPED' if case.find('skipped') is not None else 'PASS'
             if result is not None:
                 counts['failed']+=1
                 cls=case.get('classname','')
@@ -48,6 +55,8 @@ def summarize(p):
                     if (cls,method) in methods and re.fullmatch(r'[A-Za-z0-9_$]{1,90}',method):
                         named.add((cls,method,category))
             elif case.find('skipped') is not None:counts['skipped']+=1
+    for cls,method in fixture_cases:
+        print(f'B368_JVM_FIXTURE_CASE={cls}:{method}:{fixture_results.get((cls,method),"NOT_REPORTED")}')
     print('B368_JVM_XML_COUNTS='+':'.join(str(n) for n in counts.values()))
     print('B368_JVM_XML_CONTENT_SHA256='+digest.hexdigest())
     for (cls,category),count in sorted(failing.items())[:16]:
