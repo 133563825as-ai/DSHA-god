@@ -5,11 +5,11 @@ on:
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-current-runtime-light' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '74763196a7836ec89fdf3d9a63229f668129a53e'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-current-runtime-light' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '0595c4a19d68bbf8646fac80db17ace4eb3e1627'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Run eight additional registered runtime checks offline
+      - name: Run eight runtime compatibility checks offline
         shell: bash
         run: |
           set -euo pipefail
