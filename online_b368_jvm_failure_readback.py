@@ -8,6 +8,33 @@ import sys
 from xml.etree import ElementTree as ET
 
 
+TRANSFER_CLASSES = {
+    'com.deepseekharness.app.transfer.DownloadServiceBehaviorTest',
+    'com.deepseekharness.app.transfer.TransferPublisherBehaviorTest',
+}
+TRANSFER_FRAMES = {'DownloadServiceBehaviorTest.java', 'TransferPublisherBehaviorTest.java',
+                   'TransferBehaviorTestSupport.java', 'TransferPublisher.kt',
+                   'DownloadService.kt', 'DownloadEngine.kt', 'DocumentStreams.java'}
+EXCEPTION_TYPES = {
+    'java.lang.AssertionError': 'ASSERTION', 'org.junit.ComparisonFailure': 'COMPARISON',
+    'java.lang.NullPointerException': 'NULL', 'java.lang.IllegalStateException': 'STATE',
+    'java.lang.IllegalArgumentException': 'ARGUMENT', 'java.io.IOException': 'IO',
+    'java.io.InterruptedIOException': 'INTERRUPTED_IO', 'java.io.FileNotFoundException': 'MISSING_FILE',
+    'java.lang.SecurityException': 'SECURITY', 'java.lang.reflect.InvocationTargetException': 'REFLECTION',
+    'java.lang.NoSuchFieldException': 'MISSING_FIELD', 'java.lang.NoSuchMethodException': 'MISSING_METHOD',
+    'org.junit.runners.model.TestTimedOutException': 'TIMEOUT', 'java.util.concurrent.TimeoutException': 'TIMEOUT',
+}
+
+
+def transfer_outcome(case, failure):
+    if failure is None:
+        return ('SKIPPED' if case.find('skipped') is not None else 'PASS', 'NONE', '-', 0)
+    frames = re.findall(r'(?m)^\s*at com\.deepseekharness\.app\.[\w.$]+\(([A-Za-z0-9_]+\.(?:java|kt)):([1-9][0-9]{0,4})\)',
+                        failure.text or '')
+    file, line = next(((f, int(n)) for f, n in frames if f in TRANSFER_FRAMES), ('-', 0))
+    return 'FAIL', EXCEPTION_TYPES.get(failure.get('type'), 'OTHER'), file, line
+
+
 def summarize(p):
     repo=p/'receiver'
     reports=repo/'app/build/test-results/testStandardDebugUnitTest'
@@ -23,6 +50,9 @@ def summarize(p):
     fixture_cases=(('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'completeProductionChainAppliesAllSpecializedStagesAndIsRepeatable'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'previousRuntimeGenerationCannotReceiveCurrentOverlayInPlace'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanRetirementRejectsModuleDriftAndPreservesOriginalBytes'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanHostMirrorContractSupportsRc5AndRc1FamilyOnly'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanRetirementRejectsUnknownVersionAndContractDrift'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'oldLanExactReplacementAndIdempotenceRemainStrict'), ('com.deepseekharness.app.util.ManagedPatchRegistryIntegrationTest', 'everyActiveModuleRepairsAsAWholeAndRetiredUiNeverRuns'))
     assert set(fixture_cases)<=methods
     fixture_results={}
+    transfer_cases=sorted(key for key in methods if key[0] in TRANSFER_CLASSES)
+    assert len(transfer_cases)==12
+    transfer_results={}
     paths=sorted(reports.glob('TEST-*.xml')) if reports.is_dir() else []
     assert len(paths)<=4096
     for file in paths:
@@ -40,6 +70,9 @@ def summarize(p):
             result=case.find('failure')
             if result is None:result=case.find('error')
             key=case.get('classname',''),case.get('name','')
+            if key in transfer_cases:
+                assert key not in transfer_results
+                transfer_results[key]=transfer_outcome(case,result)
             if key in fixture_cases:
                 assert key not in fixture_results
                 fixture_results[key]='FAIL' if result is not None else 'SKIPPED' if case.find('skipped') is not None else 'PASS'
@@ -57,6 +90,9 @@ def summarize(p):
             elif case.find('skipped') is not None:counts['skipped']+=1
     for cls,method in fixture_cases:
         print(f'B368_JVM_FIXTURE_CASE={cls}:{method}:{fixture_results.get((cls,method),"NOT_REPORTED")}')
+    for cls,method in transfer_cases:
+        status, kind, file, line = transfer_results.get((cls,method), ('NOT_REPORTED','NONE','-',0))
+        print(f'B368_JVM_TRANSFER_CASE={cls}:{method}:{status}:{kind}:{file}:{line}')
     print('B368_JVM_XML_COUNTS='+':'.join(str(n) for n in counts.values()))
     print('B368_JVM_XML_CONTENT_SHA256='+digest.hexdigest())
     for (cls,category),count in sorted(failing.items())[:16]:
