@@ -9,9 +9,9 @@ import subprocess as sp
 import sys
 from xml.etree import ElementTree as ET
 
-CASES = {'BackupDirectoryTargetTest': 7, 'OneClickBackupLifecycleTest': 9, 'RetainedCatalogueTest': 29}
-METHODS = {'BackupDirectoryTargetTest': ['createsUniqueNewLeafWithoutDirectoryEnumerationAndDiscardsOnlyThatLeaf', 'completedWriteIsRetainedEvenWhenLaterStateReportingFails', 'cancelledBeforeCreationNeverTouchesProvider', 'revokedOrReadOnlyDirectoryCannotCreateAFile', 'providerReturningAnotherNameCannotCauseAnExistingBackupDeletion', 'providerReturningNonemptyObjectCannotOverwriteOrDeleteIt', 'providerReturningDirectoryItselfNeverGetsDeleted'], 'OneClickBackupLifecycleTest': ['doubleTapAndBusyJobNeverSubmitTwice', 'constructorAndRepeatedLiveDataReadsNeverReplayAJob', 'destinationRequestAndViewRecreationDoNotSubmitTwice', 'cancellingDestinationPreparationDoesNotCreateOrReplayAnExport', 'cancellingQueuedPreparationCannotStartAJob', 'destinationFailureIsExplicitAndNeverFallsBackToPrivateSuccessOrRetry', 'savedDirectoryGrantIsReusedOnlyByTheLegacyDestinationRoute', 'missingDirectoryGrantRequiresSelectionOnlyOnTheLegacyRoute', 'delayedOldCancelCannotCancelTheNewNativeJob'], 'RetainedCatalogueTest': ['oldTreeCanBeReadWithoutBashAndDoesNotReadCurrentData', 'unknownRecordDoesNotHideReadableOldTree', 'corruptedMarkerRemainsUnknownAndCannotAuthorizeRestore', 'selectedPersonalOriginalRestoresAsASeparateProjectRoot', 'settingsOnlyRestoreHasInspectableExportableEntriesForEveryProfile', 'migratedAndRestoredLegacyPresetsRemainAccessibleWithoutActivation', 'currentGenerationPresetNamesStayVisibleAndLegacyHexNamesStillRead', 'retainedApplicationExportOmitsMachineHeadersAndLegacyNativeKeyWithoutEditingOriginals', 'legacyRc1IndexWithExplicitStatusStaysReadable', 'migrationExpectedCollectionMustBeIndependentAndComplete', 'realPythonCurrentShapeIsProjectedWithoutStatusAndStaysExportable', 'realPendingPythonPreparationIsVisibleAsRetainedNotUnreadable', 'missingExpectedEvidenceIsUnknownWithReasonAndStillReadOnlyExportable', 'checkpointWithoutProvenanceCannotClaimHistoricalCompletion', 'checkpointMustBindBothGenerationAndSourceSha', 'malformedExpectedSectionsCannotUseOtherwiseTrustedCheckpoint', 'expectedCollectionMustMatchAllLedgerSections', 'validLedgerExpectedCollectionDoesNotRequireCheckpoint', 'matchingProvenanceCheckpointSuppliesLegacyExpectedCollection', 'ledgerIdentityAndUnknownSectionStateHaveReasons', 'fullPendingOrConflictLedgerRemainsPendingRetry', 'noSettingsInputDoesNotRequireLedgerEvidence', 'missingHostCurrentIndexIsUnknownNotRetained', 'realPythonLedgerMustBindCurrentSourceSha', 'completedBackupHistoryStaysVisibleInRetainedCatalogue', 'duplicateVerifiedBackupDirectoriesRemainVisibleAndUnactionable', 'completedPluginHistoryBeyond256HasEveryPageAndDeletionOriginal', 'cursorDetectsVisibleHistoryChangeAndKeepsOnlyRequestedPage', 'thousandHistoryBatchLookupScansOnceAndReportsPerKeyProblems']}
-PACKAGE = 'com.deepseekharness.app.backup.'
+CASES = {'DownloadServiceBehaviorTest': 5, 'TransferPublisherBehaviorTest': 7}
+METHODS = {'DownloadServiceBehaviorTest': ['idleNullRestartIsNotStickyCreatesLowImportanceChannelAndTakesNoWakeLock', 'activeNotificationHasProgressAndImmutableWorkingPauseCancelActions', 'repeatedStartsReuseNonReferenceCountedWakeLockAndDestroyRemovesObserver', 'retiringServiceCannotPauseNewAdmissionAndCurrentServiceTimeoutKeepsManualResume', 'deniedForegroundPausesQueueWithoutWakeLockOrAutomaticRetryAndIsNotSticky'], 'TransferPublisherBehaviorTest': ['mediaJournalPrecedesOpenAndReadbackPrecedesVisibilityAndLockedCompletion', 'sameLengthCorruptReadbackCannotCommitAndLeavesExactPendingRow', 'failedPendingJournalDeletesOnlyNewMediaRowBeforeOpeningAnyStream', 'rejectedVisibilityUpdateKeepsPendingBytesWithoutCompletion', 'failedCompleteJournalPreservesAlreadyVisibleVerifiedDestination', 'cancellationAfterReadbackBeforeGateCannotMakeDestinationVisible', 'failedSaveAsJournalPreservesCallerDocumentWithoutOpeningOrDeletingIt']}
+PACKAGE = 'com.deepseekharness.app.transfer.'
 
 
 def readback(repo, mode, code):
@@ -56,12 +56,7 @@ def readback(repo, mode, code):
             category=('ASSERTION' if 'Assertion' in exception else 'TIMEOUT' if 'Timeout' in exception else 'OTHER')
             frame = re.search(r'(?m)^\s*at '+re.escape(cls)+r'\.([A-Za-z0-9_$]+)\('+re.escape(short)+r'\.java:([1-9][0-9]{0,4})\)',failure.text or '')
             line=int(frame[2]) if frame else 0
-            print(f'B368_BACKUP_FAILURE={mode}:{short}:{method}:{category}:{line}',flush=True)
-            if short=='RetainedCatalogueTest' and method=='checkpointMustBindBothGenerationAndSourceSha':
-                msg=failure.get('message','')
-                if re.search(r'\bSETTINGS_CHECKPOINT_IDENTITY\b',msg):
-                    print(f'B368_BACKUP_CHECKPOINT={mode}:SETTINGS_CHECKPOINT_IDENTITY',flush=True)
-
+            print(f'B368_TRANSFER_FAILURE={mode}:{short}:{method}:{category}:{line}',flush=True)
         skipped = sum(t.find('skipped') is not None for t in tests)
         counts[short] = (len(tests), failed, skipped)
         print(f'B368_IDENTITY_CLASS={mode}:{short}:{len(tests)}:{failed}:{skipped}:{hashlib.sha256(raw).hexdigest()}', flush=True)

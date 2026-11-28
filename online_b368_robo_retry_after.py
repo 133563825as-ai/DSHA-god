@@ -44,10 +44,15 @@ def policies(allowed, underlying, sleeper=time.sleep,
             return underlying(url, timeout=timeout)
         except urllib.error.HTTPError as error:
             if error.code==429:
-                value=requested_wait(error.headers.get('Retry-After'),now())
+                header=error.headers.get('Retry-After')
+                value=requested_wait(header,now())
                 if value is None:
+                    print('B368_ROBO_RETRY_AFTER=invalid',flush=True)
                     # RuntimeError is deliberately not caught by the original retry loop.
                     raise RuntimeError('ROBOLECTRIC_RETRY_AFTER_INVALID') from None
+                # Keep only a bounded duration, never the origin's raw header or URL.
+                detail='missing' if header is None else str(value) if value<=604800 else 'over_7d'
+                print(f'B368_ROBO_RETRY_AFTER={detail}',flush=True)
                 delay=max(65,value)
             raise
     def wait(default):
