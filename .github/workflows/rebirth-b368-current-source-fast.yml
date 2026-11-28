@@ -1,15 +1,15 @@
-name: Rebirth b368 eight additional source host checks
+name: Rebirth b368 current CI diagnostic and input contracts
 on:
   push:
     branches: [validate/rebirth-b368-current-source-fast]
 permissions: {}
 jobs:
   verify:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-current-source-fast' && github.event_name == 'push' && github.event.before == '3abcd301af52bfe0f0a4e51c368849ad4bf4c8a3' && github.event.after == github.sha && github.run_attempt == '1'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-current-source-fast' && github.event_name == 'push' && github.event.before == '6d0fe16c1c372da2e3ce333669f9a0eb2cac5513' && github.event.after == github.sha && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - name: Run eight additional source fast tests offline
+      - name: Run the two original CI contract tests offline
         shell: bash
         run: |
           set -euo pipefail
@@ -36,6 +36,11 @@ jobs:
           git -C "$p/worker" -c core.hooksPath=/dev/null fetch --quiet --depth 1 --no-tags https://github.com/133563825as-ai/DSHA-god.git "$GITHUB_SHA" >>"$private" 2>&1
           [[ $(git -C "$p/worker" rev-parse FETCH_HEAD) == "$GITHUB_SHA" ]]
           git -C "$p/worker" show FETCH_HEAD:online_b368_fast_source.py >"$p/online_b368_fast_source.py"
+          stage=NODE
+          env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
+            --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$private" 2>&1
+          [[ $(sha256sum "$p/node.tar.xz" | cut -d' ' -f1) = 14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647 ]]
+          tar -xJf "$p/node.tar.xz" -C "$p" >>"$private" 2>&1
           stage=OFFLINE_PREFLIGHT
           u=$(id -u); g=$(id -g); [[ $u != 0 ]]
           sudo -n /usr/bin/unshare -n /bin/bash -ec '
@@ -44,7 +49,7 @@ jobs:
             test "$(/usr/sbin/ip -o link | wc -l)" = 1
             test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
             exec /usr/bin/setpriv --reuid="$u" --regid="$g" --clear-groups --no-new-privs /usr/bin/env -i \
-              PATH=/usr/bin:/bin HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
+              PATH="$p/node-v24.19.0-linux-x64/bin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
               GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_NO_LAZY_FETCH=1 \
               /usr/bin/python3 -sB "$p/online_b368_fast_source.py" "$p" "$c" "$t"
           ' jvm "$u" "$g" "$p" "$c" "$t" 2>>"$private"
