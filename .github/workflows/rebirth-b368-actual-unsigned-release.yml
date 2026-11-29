@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-actual-unsigned-release' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-actual-unsigned-release' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '53d429a8174e21dbe47349c53e003d8aa323e8a8'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -183,7 +183,7 @@ jobs:
               "$g" "${opts[@]}" --project-cache-dir "$p/p-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368ActualOrigin >"$supply_log" 2>&1 || rc=$?
             printf 'B368_RELEASE_SUPPLY=%s:%s\n' "$m" "$rc"
             if (( rc != 0 )); then
-              /usr/bin/python3 -IB "$p/online_b368_actual_unsigned_diagnostics.py" "$supply_log" "$p/receiver" 2>>"$out" || echo B368_RELEASE_DIAG=READER_REFUSED
+              /usr/bin/python3 -sB "$p/online_b368_actual_unsigned_diagnostics.py" "$supply_log" "$p/receiver" 2>>"$out" || echo B368_RELEASE_DIAG=READER_REFUSED
               exit "$rc"
             fi
             [[ -s "$p/$m.supply.json" ]]
@@ -227,7 +227,7 @@ jobs:
           ' compile "$uid" "$gid" "$p" "$j" "$g" "${opts[@]}" >"$p/release.summary" 2>>"$out" || rc=$?
           grep -Ex 'B368_COMPILE_(ENTRY_MIB|MIN_MIB)=[0-9]{1,8}|B368_COMPILE_RESOURCE_OR_TIME_STOP=true|B368_RELEASE_(GRADLE_OR_MONITOR_EXIT|VERIFY_EXIT|RUST_OFF_EXIT|APK_COUNT)=[0-9]{1,3}|B368_RELEASE_APK=[1-9][0-9]{0,11}:[a-f0-9]{64}|B368_RELEASE_VERIFY_REASON=[A-Z][A-Z_0-9]{2,64}|B368_RELEASE_UNSIGNED_VERIFIED=true' "$p/release.summary" || :
           if [[ -f "$p/compile.log" ]]; then
-            /usr/bin/python3 -IB "$p/online_b368_actual_unsigned_diagnostics.py" "$p/compile.log" "$p/receiver" 2>>"$out" || echo B368_RELEASE_DIAG=READER_REFUSED
+            /usr/bin/python3 -sB "$p/online_b368_actual_unsigned_diagnostics.py" "$p/compile.log" "$p/receiver" 2>>"$out" || echo B368_RELEASE_DIAG=READER_REFUSED
           fi
           (( rc == 0 )) || exit "$rc"
           grep -Fxq 'B368_RELEASE_UNSIGNED_VERIFIED=true' "$p/release.summary"
