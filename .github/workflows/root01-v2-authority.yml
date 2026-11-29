@@ -1,0 +1,37 @@
+name: Root01 V2 authority primitive
+on:
+  push:
+    branches: ['codex/root01-v2-authority-20261129']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          gradle-cache: 'false'
+      - name: Compile production broker and regression
+        run: |
+          mkdir -p "$RUNNER_TEMP/root01-classes"
+          javac -d "$RUNNER_TEMP/root01-classes" \
+            app/src/main/java/com/deepseekharness/app/core/RuntimeSnapshot.java \
+            app/src/main/java/com/deepseekharness/app/capabilities/TargetEvidence.java \
+            app/src/main/java/com/deepseekharness/app/capabilities/CapabilityRequest.java \
+            app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java \
+            tools/RootFinalCommitRegression.java
+      - name: Run final commit regressions
+        run: |
+          set -o pipefail
+          java -cp "$RUNNER_TEMP/root01-classes" RootFinalCommitRegression | tee root01-v2-results.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: root01-v2-authority-results
+          path: root01-v2-results.txt
+          if-no-files-found: warn
