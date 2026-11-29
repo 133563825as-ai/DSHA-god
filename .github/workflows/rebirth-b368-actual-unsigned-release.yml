@@ -5,11 +5,12 @@ on:
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-actual-unsigned-release' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '4cf455dbb2f4ddb403311640f9de66737bd67aa4'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-actual-unsigned-release' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '3d162e2cc6c05baa1382fe44749e349ccfb993be'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Build Rebirth without resource path shortening
+        id: build
         shell: bash
         run: |
           set -euo pipefail
@@ -65,6 +66,7 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
+            git -C "$1/worker" show FETCH_HEAD:transport-public.pem > "$1/recipient.pem"
             for f in online_b368_lint_supply.init.gradle online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_compile_diagnostics.py online_b368_actual_unsigned_diagnostics.py online_b368_actual_unsigned_readback.py online_b368_resources_full_asset_check.py check_members.py baseline-runtime-descriptor.json; do
               git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"
             done
@@ -247,4 +249,27 @@ jobs:
           fi
           (( rc == 0 )) || exit "$rc"
           grep -Fxq 'B368_RELEASE_UNSIGNED_VERIFIED=true' "$p/release.summary"
-          printf 'B368_FORMAL_ADMISSION=false\nB368_APK_UPLOADED=false\n'
+          stage=SEAL_UNSIGNED_APK
+          [[ $(sha256sum "$p/recipient.pem" | cut -d' ' -f1) = 10c7b995eedd7aa3cfb44167c4beb0b29f74c1b574744b80e37ebfe551ecb982 ]]
+          shopt -s nullglob
+          apks=("$p"/receiver/app/build/outputs/apk/standard/release/*-unsigned.apk)
+          [[ ${#apks[@]} = 1 && -f ${apks[0]} && ! -L ${apks[0]} ]]
+          apk_pin=$(sha256sum "${apks[0]}" | cut -d' ' -f1)
+          grep -Fxq "B368_RELEASE_APK=$(stat -c %s "${apks[0]}"):$apk_pin" "$p/release.summary"
+          grep -Fxq 'B368_RELEASE_APK=317484143:3c04a48a8591e697a1f77417aeaa26164f706884eddf84fbd96286c765e649f3' "$p/release.summary"
+          grep -Fxq 'B368_RESOURCE_ZIP_COUNTS=1846:0:0' "$p/release.summary"
+          sealed="$p/b368-unsigned-release.apk.cms"
+          [[ ! -e $sealed ]]
+          /usr/bin/openssl cms -encrypt -binary -stream -aes-256-gcm -in "${apks[0]}" -out "$sealed" -outform DER "$p/recipient.pem" 2>>"$out"
+          [[ -s $sealed && $(stat -c %s "$sealed") -gt $(stat -c %s "${apks[0]}") ]]
+          printf 'B368_SEALED_APK=%s:%s\n' "$(stat -c %s "$sealed")" "$(sha256sum "$sealed" | cut -d' ' -f1)"
+          printf 'sealed=%s\n' "$sealed" >> "$GITHUB_OUTPUT"
+          printf 'B368_FORMAL_ADMISSION=false\nB368_PLAINTEXT_APK_UPLOADED=false\n'
+      - name: Retain only authenticated-encrypted build output
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: b368-unsigned-release-sealed
+          path: ${{ steps.build.outputs.sealed }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
