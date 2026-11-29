@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-pinned-lint' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '3f072cb6bb38f8979988512b36c508f1e8c13d05'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-pinned-lint' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == 'd806467013eabdb227f7ae98c07914d3cd4e1a50'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -211,7 +211,7 @@ jobs:
             supply_init="$p/online_b368_compile_supply.init.gradle"
             if [[ $m = lint ]]; then supply_init="$p/online_b368_lint_supply.init.gradle"; fi
             rc=0
-            supply_log="$p/$m.supply.$attempt.log"
+            supply_log="$p/$m.supply.log"
             env -i PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
               DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_ORIGIN_MODE="$m" B368_ORIGIN_REPORT="$p/$m.supply.json" \
               "$g" "${opts[@]}" --project-cache-dir "$p/p-cache" -I "$supply_init" :app:probeB368ActualOrigin >"$supply_log" 2>&1 || rc=$?
