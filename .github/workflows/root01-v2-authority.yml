@@ -8,9 +8,29 @@ on:
         description: Produce reviewed formatter and descriptor outputs in an artifact
         type: boolean
         default: false
+      native_tests:
+        description: Optional Gradle test patterns for production Root wiring
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
+  native-inputs:
+    if: github.event_name == 'workflow_dispatch' && inputs.native_tests != ''
+    uses: ./.github/workflows/_node-inputs.yml
+    with:
+      rebuild_runtime: false
+      artifact: root-native-inputs
+  native-unit:
+    needs: native-inputs
+    uses: ./.github/workflows/_node-unit-tests.yml
+    with:
+      mode: source-only
+      handoff: ${{ needs.native-inputs.outputs.artifact }}
+      sunset_test: false
+      forks: 1
+      tests: ${{ inputs.native_tests }}
+      artifact: root-native-unit-results
   normalize-inputs:
     if: github.event_name == 'workflow_dispatch' && inputs.normalize
     uses: ./.github/workflows/_node-inputs.yml
