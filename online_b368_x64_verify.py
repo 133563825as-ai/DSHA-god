@@ -11,6 +11,21 @@ import sys
 from online_b368_inputs import C, T, RUNTIME, LOCK, digest, expected, git
 
 
+def run_with_reseal(run_history, reseal):
+    try:
+        code=run_history()
+    except Exception:
+        print('B368_HISTORY_REASON=HISTORY_WRAPPER_ERROR',flush=True)
+        code=1
+    try:
+        reseal()
+    except Exception:
+        print('B368_HISTORY_REASON=RESEAL_FAILED',flush=True)
+        return code or 1
+    print('B368_HISTORY_RESEALED=true',flush=True)
+    return code
+
+
 def main(p):
     assert __debug__ and os.getuid() != 0 and socket.if_nameindex() == [(1, 'lo')]
     assert 'NoNewPrivs:\t1\n' in Path('/proc/self/status').read_text()
@@ -51,18 +66,17 @@ def main(p):
         print(f'B368_X64_FIXTURE={kind}:682:{content}',flush=True)
     import online_b368_previous_archive_check as history
     before_archive=digest(p/'build212-runtime.bin')
-    rc=history.main(p,repo,ptr['raw'])
-    assert digest(p/'build212-runtime.bin')==before_archive
-    assert digest(pointer)==pin and not git(repo,'status','--porcelain=v1','--untracked-files=all') and not git(repo,'remote')
-    assert git(repo,'rev-parse','HEAD','HEAD^{tree}').decode().split()==[C,T]
-    for r,mark,mark_hash,content in snapshots.values():
-        assert digest(mark)==mark_hash and validate(r,json.loads(mark.read_bytes()))['digest']==content
-    handoff=json.loads((p/'handoff/handoff.json').read_bytes()); assert handoff['commit']==C and len(handoff['files'])==14
-    for x in handoff['files']:
-        f=repo/x['path']; assert f.resolve()==f and f.stat().st_size==x['bytes'] and digest(f)==x['sha256'] and bool(f.stat().st_mode&0o111)==x['executable']
-    assert not any(f.suffix in {'.apk','.dex','.aab','.apks'} for f in (repo/'app/build').rglob('*'))
-    print('B368_HISTORY_RESEALED=true',flush=True)
-    return rc
+    def reseal():
+        assert digest(p/'build212-runtime.bin')==before_archive
+        assert digest(pointer)==pin and not git(repo,'status','--porcelain=v1','--untracked-files=all') and not git(repo,'remote')
+        assert git(repo,'rev-parse','HEAD','HEAD^{tree}').decode().split()==[C,T]
+        for r,mark,mark_hash,content in snapshots.values():
+            assert digest(mark)==mark_hash and validate(r,json.loads(mark.read_bytes()))['digest']==content
+        handoff=json.loads((p/'handoff/handoff.json').read_bytes()); assert handoff['commit']==C and len(handoff['files'])==14
+        for x in handoff['files']:
+            f=repo/x['path']; assert f.resolve()==f and f.stat().st_size==x['bytes'] and digest(f)==x['sha256'] and bool(f.stat().st_mode&0o111)==x['executable']
+        assert not any(f.suffix in {'.apk','.dex','.aab','.apks'} for f in (repo/'app/build').rglob('*'))
+    return run_with_reseal(lambda:history.main(p,repo,ptr['raw']),reseal)
 
 
 if __name__=='__main__':
