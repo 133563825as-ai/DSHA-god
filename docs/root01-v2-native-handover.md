@@ -1,6 +1,6 @@
 # Root-01 V2：原生 Root 交付与设置恢复
 
-状态：10 项生产调用路径已有效 RED；按当前集成基线移入历史候选的必要协议接线，已通过本轮官方规范化，等待 GREEN。不是完整 Root 安全验收，也不是当前真机结果。
+状态：10 项生产调用路径已有效 RED；按当前集成基线移入历史候选的必要协议接线，已通过本轮官方规范化与关联定向 GREEN，等待去最终门控负控和完整 Source。不是完整 Root 安全验收，也不是当前真机结果。
 
 ## 本轮来源和边界
 
@@ -13,9 +13,9 @@
 
 - 普通、虚拟屏和三类外接原生入口在初始检查前捕获一次性 Root 许可；关闭再开启、档位更新与短信变更都会使旧许可失效。
 - helper 先按长度帧暂存请求，真实 UID0 检查后返回对应 nonce 的 STAGED；收到最终确认及 EOF 后才处理业务命令。
-- Root gate 将最后授权核验、确认和 EOF 与 Root/SMS 撤销串行；帧预写、回执等待、磁盘保存和 broker 通知在该门锁之外。
+- Root gate 将最后授权核验、确认和 EOF 与 Root/SMS 撤销串行；帧预写、回执等待、本轮 Root/SMS 自身的磁盘保存和 broker 通知在该门锁之外。外接 supplier 的 TARGET_LOCK 等待限制见下文。
 - Root 设置的磁盘旧 true / Full 不自动恢复新进程权限；保存成功后才在当前进程授权。保存失败保持关闭，设置 UI 显示保存中 / 失败并回读有效状态。
-- 短信保存中、保存失败或通知异常时短信不可用；短信变更保守失效全部尚未派发的旧 Root 许可，但新普通 Root 请求不受持久保存阻塞。
+- 本进程短信保存中、保存失败或通知异常时短信不可用；短信变更保守失效全部尚未派发的旧 Root 许可，但新普通 Root 请求不受该短信持久保存阻塞。
 - typed 虚拟屏在最终提交前拒绝时为 NOT_SENT；确认或 EOF 异常可能已有副作用，保持 UNKNOWN，不自动重放。
 
 ## 本轮 RED
@@ -34,10 +34,18 @@
 
 ## 未关闭
 
+定向 GREEN：[46279676114](https://github.com/133563825as-ai/DSHA-god/actions/runs/46279676114)，精确源码 b87fa6d，73 项、0 failures/errors/skips。包含生产 RootShell 的10项屏障回归及 ConfigStore、DeviceGrants、gate/wire/settings、guest计划和UI关联类；不合并到历史4545项计数。
+
 规范化 run [46279284694](https://github.com/133563825as-ai/DSHA-god/actions/runs/46279284694) 全任务成功。工件已逐文件审阅：新增虚拟屏测试的排版及对应 launcher 描述符更新，runtimeId 为 `3a6f9ac29efa3da51f3319e650ca531b3d975b8df68b17a87d41ba9347aeb399`。它不是 APK 全字节身份，后续验收仍须绑定 commit、APK SHA256 与证书。
 
 外接业务的 TARGET_LOCK、单请求取消和 bridge/Web 生命周期仍由不同 owner 控制，现有 BooleanSupplier 不构成统一提交协议，F01 仍开放。
+外接 supplier 在 Root gate 内仍会进入 TARGET_LOCK；外接目标的 commit 在该目标锁内执行，所以目标磁盘阻塞可能间接阻塞 Root gate 与全局撤权。不得将普通 Root/SMS 自身的锁外保存测试扩写到此外接场景。
+Root 新进程关闭与 Strict 已有本轮源码状态机；短信 smsUnavailable 是进程内状态，新进程仍读取磁盘 sms_read。短信保存失败后的跨进程 / 新会话恢复尚未关闭，不能概括为完整 D3 已完成。
 前一阶段 broker API 尚未接入该 Root gate，不宣称两者已经组成一个全局授权 owner。
 guest/ADB+su 跨进程派发、完整操作与审批绑定、真实 su 等待、全部 UID0 后代回收、D2 递归路径、Scene/MT 高风险操作接线、当前 APK 与真机矩阵均未因本轮源码测试完成。
 
 实现步骤与剩余门槛见 [本轮计划](superpowers/plans/2026-11-29-root01-v2-native-handover.md)。
+
+## 实施裁定
+
+Ruling: 不在本阶段扩改 managed-runtime-inputs.json 的 launcherSources。仓库架构明确 launcherInputs 为选择性启动输入，非完整 Java 摘要；新增三个 util 也不在 runtimeId 的覆盖中。该 manifest 本身参与 DSH archive recipe，修改会引入新的归档/夹具身份。当前源码以 commit 绑定，后续发布必须再绑定整个 APK SHA256/证书；不能拿 runtimeId 替代。若仅改这三个 util，runtimeId 不随之变化是保留风险，后续“关键 Root 源身份覆盖”任务需连同归档证据处理。

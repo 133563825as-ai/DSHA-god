@@ -12,16 +12,21 @@ on:
         description: Optional Gradle test patterns for production Root wiring
         type: string
         default: ''
+      native_negative:
+        description: Run the controlled final Root gate removal on the runner only
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   native-inputs:
-    if: github.event_name == 'workflow_dispatch' && inputs.native_tests != ''
+    if: github.event_name == 'workflow_dispatch' && (inputs.native_tests != '' || inputs.native_negative)
     uses: ./.github/workflows/_node-inputs.yml
     with:
       rebuild_runtime: false
       artifact: root-native-inputs
   native-unit:
+    if: github.event_name == 'workflow_dispatch' && inputs.native_tests != ''
     needs: native-inputs
     uses: ./.github/workflows/_node-unit-tests.yml
     with:
@@ -31,6 +36,56 @@ jobs:
       forks: 1
       tests: ${{ inputs.native_tests }}
       artifact: root-native-unit-results
+  native-negative:
+    if: github.event_name == 'workflow_dispatch' && inputs.native_negative
+    needs: native-inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+      - uses: ./.github/actions/android-sdk
+        with:
+          ndk: 'false'
+      - uses: ./.github/actions/restore-handoff
+        with:
+          artifact: ${{ needs.native-inputs.outputs.artifact }}
+          fixture: 'true'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/robolectric-deps
+          key: robolectric-android-all-${{ hashFiles('tools/robolectric-sdk.lock.json') }}
+          restore-keys: |
+            robolectric-android-all-${{ hashFiles('tools/robolectric-sdk.lock.json') }}-partial-
+      - name: Prepare exact Robolectric dependencies
+        run: python3 tools/prepare-robolectric-sdks.py --dir "$RUNNER_TEMP/robolectric-deps"
+      - name: Remove final native gate only in the runner checkout
+        run: |
+          python3 tools/root-native-negative.py mutate
+          python3 tools/prepare-runtime-descriptor.py --write
+          python3 tools/verify-runtime-descriptor-source.py
+      - name: Require exactly seven intended native wiring failures
+        env:
+          DSHA_ROBOLECTRIC_DEPENDENCY_DIR: ${{ runner.temp }}/robolectric-deps
+        run: |
+          set +e
+          chmod +x gradlew
+          ./gradlew :app:testStandardDebugUnitTest --no-daemon --max-workers=2 --rerun-tasks -Pdsha.sourceOnlyTests=true -x :app:prepareStandardAssets -x :app:prepareRecoveryAssets --tests com.deepseekharness.app.RootShellRequestGateTest > root-native-negative.log 2>&1
+          result=$?
+          set -e
+          cat root-native-negative.log
+          python3 tools/root-native-negative.py verify --gradle-exit "$result"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: root-native-wiring-negative-results
+          path: |
+            root-native-negative.log
+            root-native-negative-receipt.json
+            app/build/test-results/testStandardDebugUnitTest
+          if-no-files-found: error
   normalize-inputs:
     if: github.event_name == 'workflow_dispatch' && inputs.normalize
     uses: ./.github/workflows/_node-inputs.yml
