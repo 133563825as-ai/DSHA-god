@@ -49,7 +49,7 @@ def main(p):
     assert {x[0].parent for x in snapshots.values()}=={Path(ptr['raw']).parent}
     for kind, (_,_,_,content) in snapshots.items():
         print(f'B368_X64_FIXTURE={kind}:682:{content}',flush=True)
-    paths=('tools/test-profile-settings-review.mjs', 'tools/test-runtime-publish.mjs', 'tools/test-tool-call-identity.mjs', 'tools/test-fs-read-hint.mjs', 'tools/test-fs-search-scope.mjs', 'tools/test-startup-invalid-bundles.mjs', 'tools/test-builtin-runtime-deployment.mjs', 'tools/test-plugin-runtime-evidence.mjs')
+    paths=('tools/test-dsh-sessions.mjs', 'tools/test-mobile-delete.mjs', 'tools/test-profile-settings-cli.mjs', 'tools/test-recovery-agent.mjs', 'tools/test-runtime-trial.mjs', 'tools/test-retired-guarded-preset.mjs', 'tools/test-recovery-native-consent.mjs', 'tools/test-auto-review-alias.mjs')
     cases=json.loads((repo/'tools/host-tests.manifest.json').read_bytes())['tests']
     assert [x['path'] for x in cases if x['stage']=='runtime' and x['path'] in paths]==list(paths)
     timeouts={x['path']:x['timeoutSeconds'] for x in cases if x['stage']=='runtime' and x['path'] in paths}
