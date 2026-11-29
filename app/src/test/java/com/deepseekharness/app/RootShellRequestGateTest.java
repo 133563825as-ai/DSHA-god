@@ -133,10 +133,14 @@ public final class RootShellRequestGateTest {
 
   private String managedScreenCommand(Context target) {
     String apk = target.getApplicationInfo().sourceDir;
-    String command = "app_process -Djava.class.path=" + apk
-        + " /system/bin com.deepseekharness.app.vscreen.VirtualScreenCore --launch --port 0 --package "
-        + target.getPackageName();
-    assertTrue(DeviceShellPolicy.inspectManagedVirtualScreen(command, apk, target.getPackageName()).allowed());
+    String command =
+        "app_process -Djava.class.path="
+            + apk
+            + " /system/bin com.deepseekharness.app.vscreen.VirtualScreenCore --launch --port 0 --package "
+            + target.getPackageName();
+    assertTrue(
+        DeviceShellPolicy.inspectManagedVirtualScreen(command, apk, target.getPackageName())
+            .allowed());
     return command;
   }
 
@@ -146,22 +150,27 @@ public final class RootShellRequestGateTest {
     String command = managedScreenCommand(target);
     rejectAfterHelperStarted(
         () -> RootShell.execVirtualScreen(target, command),
-        () -> config.setRootShellAllowed(false), "ROOT_AUTHORITY_CHANGED_BEFORE_DISPATCH");
+        () -> config.setRootShellAllowed(false),
+        "ROOT_AUTHORITY_CHANGED_BEFORE_DISPATCH");
   }
 
   @Test
   public void typedVirtualScreenOffOnAfterHelperStartRemainsNotSent() throws Exception {
     Context target = managedScreenContext();
     String command = managedScreenCommand(target);
-    var observed = new java.util.concurrent.atomic.AtomicReference<
-        com.deepseekharness.app.device.DeviceTransportResult>();
+    var observed =
+        new java.util.concurrent.atomic.AtomicReference<
+            com.deepseekharness.app.device.DeviceTransportResult>();
     rejectAfterHelperStarted(
         () -> {
           var result = RootShell.execVirtualScreenTyped(target, command);
           observed.set(result);
           return result.output;
-        }, this::toggleRoot, "ROOT_AUTHORITY_CHANGED_BEFORE_DISPATCH");
-    assertEquals(com.deepseekharness.app.capabilities.CapabilityResult.State.NOT_SENT,
+        },
+        this::toggleRoot,
+        "ROOT_AUTHORITY_CHANGED_BEFORE_DISPATCH");
+    assertEquals(
+        com.deepseekharness.app.capabilities.CapabilityResult.State.NOT_SENT,
         observed.get().outcome.state);
   }
 

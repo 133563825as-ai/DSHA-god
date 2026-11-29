@@ -1,6 +1,6 @@
 # Root-01 V2：原生 Root 交付与设置恢复
 
-状态：10 项生产调用路径已有效 RED；按当前集成基线移入历史候选的必要协议接线，等待本轮规范化与 GREEN。不是完整 Root 安全验收，也不是当前真机结果。
+状态：10 项生产调用路径已有效 RED；按当前集成基线移入历史候选的必要协议接线，已通过本轮官方规范化，等待 GREEN。不是完整 Root 安全验收，也不是当前真机结果。
 
 ## 本轮来源和边界
 
@@ -33,6 +33,8 @@
 | 短信 | 关闭短信授权；短信关闭再开启 |
 
 ## 未关闭
+
+规范化 run [46279284694](https://github.com/133563825as-ai/DSHA-god/actions/runs/46279284694) 全任务成功。工件已逐文件审阅：新增虚拟屏测试的排版及对应 launcher 描述符更新，runtimeId 为 `3a6f9ac29efa3da51f3319e650ca531b3d975b8df68b17a87d41ba9347aeb399`。它不是 APK 全字节身份，后续验收仍须绑定 commit、APK SHA256 与证书。
 
 外接业务的 TARGET_LOCK、单请求取消和 bridge/Web 生命周期仍由不同 owner 控制，现有 BooleanSupplier 不构成统一提交协议，F01 仍开放。
 前一阶段 broker API 尚未接入该 Root gate，不宣称两者已经组成一个全局授权 owner。
