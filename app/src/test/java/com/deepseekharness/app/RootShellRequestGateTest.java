@@ -242,7 +242,7 @@ public final class RootShellRequestGateTest {
   public static final class SmsNotification {
     @Implementation
     protected static void smsPolicyChanged(Context context) {
-      // Only the broker notification is isolated; DeviceGrants/RootShell remain real.
+      // 只隔离 broker 通知；DeviceGrants 与 RootShell 仍使用生产实现。
     }
   }
 

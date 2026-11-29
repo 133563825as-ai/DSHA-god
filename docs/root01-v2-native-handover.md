@@ -1,0 +1,41 @@
+# Root-01 V2：原生 Root 交付与设置恢复
+
+状态：10 项生产调用路径已有效 RED；按当前集成基线移入历史候选的必要协议接线，等待本轮规范化与 GREEN。不是完整 Root 安全验收，也不是当前真机结果。
+
+## 本轮来源和边界
+
+目标 `DSHA-god/integration/sprout` 仍为 `8870fd7cc2b3429ae4cf25a1eaf5756f35ce29b9`。
+本分支已有 broker 一次性提交基础 API 与已通过的 4496 单测 / 100 宿主入口；这些旧结果只属于 `0b313d5`，不作为本轮新增接线通过凭据。
+
+本轮从 `2a74ebf7e05d1fd0bd1675c7eabad1c4892f72be` 逐项移入 RootShell / RootShellMain、有效设置状态、短信变更围栏、guest 计划的授权查询、两处设置 UI 与关联测试。保留当前 broker 与 CI 缓存修复；不整树复制旧候选，不复制其历史验收结论或设备原始材料。
+
+## 行为
+
+- 普通、虚拟屏和三类外接原生入口在初始检查前捕获一次性 Root 许可；关闭再开启、档位更新与短信变更都会使旧许可失效。
+- helper 先按长度帧暂存请求，真实 UID0 检查后返回对应 nonce 的 STAGED；收到最终确认及 EOF 后才处理业务命令。
+- Root gate 将最后授权核验、确认和 EOF 与 Root/SMS 撤销串行；帧预写、回执等待、磁盘保存和 broker 通知在该门锁之外。
+- Root 设置的磁盘旧 true / Full 不自动恢复新进程权限；保存成功后才在当前进程授权。保存失败保持关闭，设置 UI 显示保存中 / 失败并回读有效状态。
+- 短信保存中、保存失败或通知异常时短信不可用；短信变更保守失效全部尚未派发的旧 Root 许可，但新普通 Root 请求不受持久保存阻塞。
+- typed 虚拟屏在最终提交前拒绝时为 NOT_SENT；确认或 EOF 异常可能已有副作用，保持 UNKNOWN，不自动重放。
+
+## 本轮 RED
+
+提交 `9704f84`，run [46278546515](https://github.com/133563825as-ai/DSHA-god/actions/runs/46278546515)。
+实际编译、运行生产 RootShell，在真实 ProcessBuilder 启动后用槽位登记屏障暂停；将 su 候选替换为不执行设备命令的宿主 Java，仅隔离候选和屏障等外围条件。测试不取得 UID0，也不证明真实短信查询或 su 管理器兼容性。
+
+10 项全部为预期拒绝断言失败，0 errors、0 skipped；全部到达 helper 启动后的屏障，失败位于返回结果断言而非屏障超时或下载失败。
+
+| 类别 | 场景 |
+| --- | --- |
+| 普通 | 关闭 Root；关闭再开启；Full 改 Strict |
+| 虚拟屏 | 普通入口撤权；typed 入口关闭再开启仍应 NOT_SENT |
+| 外接原生 | argv、adb session、adb steps 等待期间 Root 关闭再开启 |
+| 短信 | 关闭短信授权；短信关闭再开启 |
+
+## 未关闭
+
+外接业务的 TARGET_LOCK、单请求取消和 bridge/Web 生命周期仍由不同 owner 控制，现有 BooleanSupplier 不构成统一提交协议，F01 仍开放。
+前一阶段 broker API 尚未接入该 Root gate，不宣称两者已经组成一个全局授权 owner。
+guest/ADB+su 跨进程派发、完整操作与审批绑定、真实 su 等待、全部 UID0 后代回收、D2 递归路径、Scene/MT 高风险操作接线、当前 APK 与真机矩阵均未因本轮源码测试完成。
+
+实现步骤与剩余门槛见 [本轮计划](superpowers/plans/2026-11-29-root01-v2-native-handover.md)。

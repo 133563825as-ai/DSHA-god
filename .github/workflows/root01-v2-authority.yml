@@ -57,10 +57,31 @@ jobs:
         run: python3 tools/ci-handoff.py unpack --dir "$RUNNER_TEMP/dsha-handoff"
       - name: Generate canonical source and descriptor
         run: |
-          python3 tools/format-java.py --write --files app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java
+          files=(
+            app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java
+            app/src/main/java/com/deepseekharness/app/RootShell.java
+            app/src/main/java/com/deepseekharness/app/RootShellMain.java
+            app/src/main/java/com/deepseekharness/app/HttpShellService.java
+            app/src/main/java/com/deepseekharness/app/core/ConfigStore.java
+            app/src/main/java/com/deepseekharness/app/core/DeviceGrants.java
+            app/src/main/java/com/deepseekharness/app/util/RootRequestGate.java
+            app/src/main/java/com/deepseekharness/app/util/RootRequestWire.java
+            app/src/main/java/com/deepseekharness/app/util/RootSettingsAuthority.java
+            app/src/main/java/com/deepseekharness/app/ui/DeviceChannelsFragment.java
+            app/src/main/java/com/deepseekharness/app/ui/PermissionChannelCard.java
+            app/src/test/java/com/deepseekharness/app/RootShellRequestGateTest.java
+            app/src/test/java/com/deepseekharness/app/HttpShellServiceRootPlanTest.java
+            app/src/test/java/com/deepseekharness/app/core/ConfigStoreRootRequestTest.java
+            app/src/test/java/com/deepseekharness/app/core/DeviceGrantsTest.java
+            app/src/test/java/com/deepseekharness/app/ui/DeviceGrantsLayoutTest.java
+            app/src/test/java/com/deepseekharness/app/util/RootRequestGateTest.java
+            app/src/test/java/com/deepseekharness/app/util/RootRequestWireTest.java
+            app/src/test/java/com/deepseekharness/app/util/RootSettingsAuthorityTest.java
+          )
+          python3 tools/format-java.py --write --files "${files[@]}"
           python3 tools/prepare-runtime-descriptor.py --write
           python3 tools/verify-runtime-descriptor-source.py
-          tar -czf normalized-root01.tgz app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java app/src/main/assets/runtime-descriptor.json
+          tar -czf normalized-root01.tgz "${files[@]}" app/src/main/assets/runtime-descriptor.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: root01-v2-canonical-source

@@ -30,9 +30,9 @@
 ## Task 1：冻结基线与生产反例
 
 - [x] 同步目标分支，检查当前 HEAD / 工作树 / 活跃声明。
-- [ ] 恢复候选中的 RootShellRequestGateTest；直接执行当前 RootShell 的 8 条 helper-start 屏障反例，证明失败是缺失撤权交付检查，不能用缺类或下载错误算 RED。
-- [ ] 增补普通与 typed 虚拟屏启动路径的相同边界测试。
-- [ ] 将新测试登记格式清单，在云端定向执行并保存精确提交与报告。
+- [x] 恢复候选中的 RootShellRequestGateTest；直接执行当前 RootShell 的 8 条 helper-start 屏障反例，证明失败是缺失撤权交付检查，不能用缺类或下载错误算 RED。
+- [x] 增补普通与 typed 虚拟屏启动路径的相同边界测试。
+- [x] 9704f84 / run46278546515：10 项均到达 helper-start 屏障并因预期拒绝断言失败，0 errors、0 skipped。
 
 ## Task 2：恢复必要的原生协议与设置接线
 
