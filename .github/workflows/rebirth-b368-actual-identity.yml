@@ -1,15 +1,15 @@
-name: Rebirth b368 actual unsigned Release build
+name: Rebirth b368 actual offline identity matrix
 on:
   push:
-    branches: [validate/rebirth-b368-actual-unsigned-release]
+    branches: [validate/rebirth-b368-actual-identity]
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-actual-unsigned-release' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '6e0e56ebbaa2410a9f4160ee60965f80f44223e4'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-actual-identity' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Build actual unsigned Rebirth Release in isolation
+      - name: Run actual offline Rebirth identity matrix
         shell: bash
         run: |
           set -euo pipefail
@@ -34,7 +34,7 @@ jobs:
               test -z "$(git -C "$1/src" status --porcelain=v1 --untracked-files=all)"
               test -z "$(git -C "$1/src" remote)"
             ' verify "$p" "$c" "$t" >"$out" 2>&1
-          printf 'B368_RELEASE_SOURCE_COMMIT=%s\nB368_RELEASE_SOURCE_TREE=%s\n' "$c" "$t"
+          printf 'B368_IDENTITY_SOURCE_COMMIT=%s\nB368_IDENTITY_SOURCE_TREE=%s\n' "$c" "$t"
           stage=DOWNLOAD
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --location \
             --proto '=https' --proto-redir '=https' --max-redirs 4 --max-filesize 716787167 --max-time 360 \
@@ -65,7 +65,7 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-            for f in online_b368_lint_supply.init.gradle online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_compile_diagnostics.py online_b368_actual_unsigned_diagnostics.py online_b368_actual_unsigned_readback.py baseline-runtime-descriptor.json; do
+            for f in online_b368_compile_supply.init.gradle baseline-runtime-descriptor.json identity-only.init.gradle identity.sh; do
               git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"
             done
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
@@ -174,73 +174,35 @@ jobs:
           cd "$p/receiver"
           opts=(--no-daemon --no-parallel --no-configuration-cache --no-build-cache --max-workers=1 --dependency-verification=strict --console=plain
             '-Dorg.gradle.jvmargs=-Xmx2048m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8' -Pdsha.identity=rebirth -Pdsha.rebirthCandidate=true -Pdsha.unsignedPackage=true -Pdsha.rust.mode=off -Pandroid.builder.sdkDownload=false -Porg.gradle.java.installations.auto-download=false)
-          for m in runtime compile aapt2 kotlin lint; do
-            supply_init="$p/online_b368_compile_supply.init.gradle"
-            if [[ $m = lint ]]; then supply_init="$p/online_b368_lint_supply.init.gradle"; fi
-            stage="SUPPLY_${m^^}"
-            rc=0
-            supply_log="$p/$m.supply.log"
-            env -i PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_ORIGIN_MODE="$m" B368_ORIGIN_REPORT="$p/$m.supply.json" \
-              "$g" "${opts[@]}" --project-cache-dir "$p/p-cache" -I "$supply_init" :app:probeB368ActualOrigin >"$supply_log" 2>&1 || rc=$?
-            printf 'B368_RELEASE_SUPPLY=%s:%s\n' "$m" "$rc"
-            if (( rc != 0 )); then
-              /usr/bin/python3 -sB "$p/online_b368_actual_unsigned_diagnostics.py" "$supply_log" "$p/receiver" 2>>"$out" || echo B368_RELEASE_DIAG=READER_REFUSED
-              exit "$rc"
-            fi
-            [[ -s "$p/$m.supply.json" ]]
-          done
-          python3 -IB - "$p/lint.supply.json" <<'PY'
-          import json,sys
-          from pathlib import Path
-          q=json.loads(Path(sys.argv[1]).read_bytes()); assert q['mode']=='lint' and q['offline'] is False
-          assert len(q['rows'])==67 and type(q['localRules']) is int and 0<=q['localRules']<=100
-          print('B368_LINT_SUPPLY_TOOL_ROWS='+str(len(q['rows'])))
-          print('B368_LINT_SUPPLY_RULE_ROWS='+str(q['localRules']))
-          assert 1<=len(q['desugarRows'])<=8
-          print('B368_LINT_SUPPLY_DESUGAR_ROWS='+str(len(q['desugarRows'])))
-          PY
-          [[ ! -e "$p/receiver/app/build" ]]
-          stage=ACTUAL_UNSIGNED_RELEASE
+          stage=IDENTITY_CLASSPATH_SUPPLY
+          rc=0
+          env -i PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
+            DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_ORIGIN_MODE=runtime B368_ORIGIN_REPORT="$p/runtime.supply.json" \
+            "$g" "${opts[@]}" --project-cache-dir "$p/p-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368ActualOrigin >>"$out" 2>&1 || rc=$?
+          printf 'B368_IDENTITY_SUPPLY_EXIT=%s\n' "$rc"
+          (( rc == 0 )) || exit "$rc"
+          [[ -s "$p/runtime.supply.json" && ! -e "$p/receiver/app/build" ]]
+          stage=OFFLINE_IDENTITY_MATRIX
           rc=0
           sudo -n /usr/bin/unshare -nm --propagation private /bin/bash -ec '
-            uid=$1; gid=$2; p=$3; j=$4; g=$5; shift 5
+            uid=$1; gid=$2; p=$3; j=$4; g=$5
             /usr/sbin/ip link set lo up
             test "$(/usr/sbin/ip -o link | wc -l)" = 1
             test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
             mount --bind "$p/producer-home/caches" "$p/ro"
             mount -o remount,bind,ro,nosuid,nodev,noexec "$p/ro"
             test -d "$p/ro/modules-2"
-            mount --bind "$p/sdk" "$p/sdk"
-            mount -o remount,bind,ro,nosuid,nodev "$p/sdk"
-            for d in app/src tools build-logic gradle ci .git .github rust; do
-              x="$p/receiver/$d"
-              test "$(realpath -e "$x")" = "$x"
-              mount --bind "$x" "$x"
-              mount -o remount,bind,ro,nosuid,nodev "$x"
-            done
             test -z "$(ls -A "$p/consumer-home")"
             exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
               PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              DSHA_PYTHON=/usr/bin/python3 GIT_OPTIONAL_LOCKS=0 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_LAZY_FETCH=1 \
-              PYTHONDONTWRITEBYTECODE=1 GRADLE_USER_HOME="$p/consumer-home" GRADLE_RO_DEP_CACHE="$p/ro" \
-              /bin/bash -ec '\''
-                p=$1; g=$2; shift 2
-                cd "$p/receiver"
-                rc=0
-                /usr/bin/python3 -IB "$p/online_b368_compile_monitor.py" "$p" "$g" "$@" --offline --project-cache-dir "$p/compile-cache" :app:assembleStandardRelease || rc=$?
-                if test -f "$p/compile.log"; then
-                  printf "B368_RELEASE_GRADLE_OR_MONITOR_EXIT=%s\n" "$rc"
-                fi
-                test "$rc" = 0 || exit "$rc"
-                test -z "$(git status --porcelain=v1 --untracked-files=all)"
-                /usr/bin/python3 -IB "$p/online_b368_actual_unsigned_readback.py" "$p"
-              '\'' release "$p" "$g" "$@"
-          ' compile "$uid" "$gid" "$p" "$j" "$g" "${opts[@]}" >"$p/release.summary" 2>>"$out" || rc=$?
-          grep -Ex 'B368_COMPILE_(ENTRY_MIB|MIN_MIB)=[0-9]{1,8}|B368_COMPILE_RESOURCE_OR_TIME_STOP=true|B368_RELEASE_(GRADLE_OR_MONITOR_EXIT|VERIFY_EXIT|RUST_OFF_EXIT|APK_COUNT)=[0-9]{1,3}|B368_RELEASE_APK=[1-9][0-9]{0,11}:[a-f0-9]{64}|B368_RELEASE_VERIFY_REASON=[A-Z][A-Z_0-9]{2,64}|B368_RELEASE_UNSIGNED_VERIFIED=true' "$p/release.summary" || :
-          if [[ -f "$p/compile.log" ]]; then
-            /usr/bin/python3 -sB "$p/online_b368_actual_unsigned_diagnostics.py" "$p/compile.log" "$p/receiver" 2>>"$out" || echo B368_RELEASE_DIAG=READER_REFUSED
-          fi
+              DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/consumer-home" GRADLE_RO_DEP_CACHE="$p/ro" GIT_OPTIONAL_LOCKS=0 \
+              DSHA_MATRIX_GRADLE="$g" DSHA_MATRIX_ROOT="$p" GITHUB_STEP_SUMMARY="$p/matrix.summary" \
+              /usr/bin/timeout 480 /bin/bash "$p/identity.sh"
+          ' matrix "$uid" "$gid" "$p" "$j" "$g" >"$p/matrix.log" 2>&1 || rc=$?
+          grep -E '^(== (baseline-mod|candidate-valid|negative-[a-z-]+): exit [0-9]{1,3} \(expected (success|failure)\)|accepted as required: (baseline-mod|candidate-valid)|rejected as required: negative-[a-z-]+ \(REBIRTH_[A-Z_]+\)|REBIRTH_MATRIX_EXPECTED_(SUCCESS|FAILURE): [a-z-]+|REBIRTH_MATRIX_FAILURE_MARKER_MISSING: [a-z-]+ -> REBIRTH_[A-Z_]+)$' "$p/matrix.log" || :
+          printf 'B368_IDENTITY_MATRIX_EXIT=%s\n' "$rc"
           (( rc == 0 )) || exit "$rc"
-          grep -Fxq 'B368_RELEASE_UNSIGNED_VERIFIED=true' "$p/release.summary"
-          printf 'B368_FORMAL_ADMISSION=false\nB368_APK_UPLOADED=false\n'
+          [[ -f "$p/receiver/out/identity-matrix/identity.txt" ]]
+          [[ -z $(git status --porcelain=v1 --untracked-files=no) ]]
+          [[ -z $(find app -type f -name '*.apk' -print -quit) ]]
+          printf 'B368_IDENTITY_NO_APK=true\nB368_FORMAL_ADMISSION=false\n'

@@ -1,0 +1,12 @@
+// No repository mutation and no input/lint/package tasks in this matrix.
+import org.gradle.api.artifacts.verification.DependencyVerificationMode
+
+def s = gradle.startParameter
+if (!s.offline || s.dryRun || s.taskNames != [':app:printReleaseIdentity'] || !s.excludedTaskNames.empty ||
+    s.dependencyVerificationMode != DependencyVerificationMode.STRICT || s.maxWorkerCount != 1 ||
+    s.allInitScripts.size() != 1 || s.buildCacheEnabled || s.configurationCacheRequested) {
+    throw new GradleException('LOCAL_IDENTITY_INVOCATION_REFUSED')
+}
+gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks*.path != [':app:printReleaseIdentity']) throw new GradleException('LOCAL_IDENTITY_GRAPH_REFUSED')
+}
