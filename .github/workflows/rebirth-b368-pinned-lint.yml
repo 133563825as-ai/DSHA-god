@@ -13,15 +13,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Server-requested same-origin cooldown; stop before any supply activity.
-          cooldown_epoch=1795983186
-          now_epoch=$(/usr/bin/date -u +%s)
-          [[ "$now_epoch" =~ ^[1-9][0-9]{9}$ ]]
-          if (( now_epoch < cooldown_epoch )); then
-            echo B368_ROBO_COOLDOWN=HOLD
-            exit 1
-          fi
-          echo B368_ROBO_COOLDOWN=ELAPSED
+          echo B368_LINT_ROBOLECTRIC_NOT_REQUESTED=true
           umask 077
           set +x
           p=$(mktemp -d "$RUNNER_TEMP/b368-restore-XXXXXXXX")
@@ -215,26 +207,14 @@ jobs:
               python3 -IB "$p/online_b368_compile_diagnostics.py" "$m" "$l" "$p/receiver/gradle/verification-metadata.xml" "$p/online_b368_compile_guard.init.gradle" 2>>"$out" || echo B368_COMPILE_DIAGNOSTICS=REFUSED
             fi
           }
-          retries=0
           for m in runtime compile aapt2 kotlin lint; do
             supply_init="$p/online_b368_compile_supply.init.gradle"
             if [[ $m = lint ]]; then supply_init="$p/online_b368_lint_supply.init.gradle"; fi
-            for attempt in 1 2; do
-              rc=0
-              supply_log="$p/$m.supply.$attempt.log"
-              env -i PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-                DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_ORIGIN_MODE="$m" B368_ORIGIN_REPORT="$p/$m.supply.json" \
-                "$g" "${opts[@]}" --project-cache-dir "$p/p-cache" -I "$supply_init" :app:probeB368ActualOrigin >"$supply_log" 2>&1 || rc=$?
-              if (( rc == 0 )); then break; fi
-              if (( attempt == 1 && retries == 0 )) && [[ ! -e "$p/$m.supply.json" ]] && \
-                python3 -IB "$p/online_b368_retry_429.py" "$supply_log" >>"$out" 2>&1; then
-                printf 'B368_CENTRAL_BACKOFF=%s:65\n' "$m"
-                retries=1
-                sleep 65
-              else
-                break
-              fi
-            done
+            rc=0
+            supply_log="$p/$m.supply.$attempt.log"
+            env -i PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
+              DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_ORIGIN_MODE="$m" B368_ORIGIN_REPORT="$p/$m.supply.json" \
+              "$g" "${opts[@]}" --project-cache-dir "$p/p-cache" -I "$supply_init" :app:probeB368ActualOrigin >"$supply_log" 2>&1 || rc=$?
             printf 'B368_COMPILE_SUPPLY=%s:%s\n' "$m" "$rc"
             if (( rc != 0 )); then reason "$m" "$supply_log"; exit "$rc"; fi
             [[ -s "$p/$m.supply.json" ]]
