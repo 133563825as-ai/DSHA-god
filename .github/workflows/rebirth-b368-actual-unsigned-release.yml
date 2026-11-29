@@ -5,12 +5,11 @@ on:
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-actual-unsigned-release' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '59668ac66810856ed20db9ae949943a9d6adb791'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-actual-unsigned-release' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '4cf455dbb2f4ddb403311640f9de66737bd67aa4'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Build actual unsigned Rebirth Release in isolation
-        id: build
+      - name: Build Rebirth without resource path shortening
         shell: bash
         run: |
           set -euo pipefail
@@ -66,8 +65,7 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-            git -C "$1/worker" show FETCH_HEAD:transport-public.pem > "$1/recipient.pem"
-            for f in online_b368_lint_supply.init.gradle online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_compile_diagnostics.py online_b368_actual_unsigned_diagnostics.py online_b368_actual_unsigned_readback.py baseline-runtime-descriptor.json; do
+            for f in online_b368_lint_supply.init.gradle online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_compile_diagnostics.py online_b368_actual_unsigned_diagnostics.py online_b368_actual_unsigned_readback.py online_b368_resources_full_asset_check.py check_members.py baseline-runtime-descriptor.json; do
               git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"
             done
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
@@ -230,40 +228,23 @@ jobs:
                 p=$1; g=$2; shift 2
                 cd "$p/receiver"
                 rc=0
-                /usr/bin/python3 -IB "$p/online_b368_compile_monitor.py" "$p" "$g" "$@" --offline --project-cache-dir "$p/compile-cache" :app:assembleStandardRelease || rc=$?
+                /usr/bin/python3 -IB "$p/online_b368_compile_monitor.py" "$p" "$g" "$@" --offline --project-cache-dir "$p/compile-cache" -Pandroid.enableResourceOptimizations=false :app:assembleStandardRelease || rc=$?
                 if test -f "$p/compile.log"; then
                   printf "B368_RELEASE_GRADLE_OR_MONITOR_EXIT=%s\n" "$rc"
                 fi
                 test "$rc" = 0 || exit "$rc"
                 test -z "$(git status --porcelain=v1 --untracked-files=all)"
                 /usr/bin/python3 -IB "$p/online_b368_actual_unsigned_readback.py" "$p"
+              /usr/bin/python3 -IB "$p/online_b368_resources_full_asset_check.py" "$p"
               '\'' release "$p" "$g" "$@"
           ' compile "$uid" "$gid" "$p" "$j" "$g" "${opts[@]}" >"$p/release.summary" 2>>"$out" || rc=$?
-          grep -Ex 'B368_COMPILE_(ENTRY_MIB|MIN_MIB)=[0-9]{1,8}|B368_COMPILE_RESOURCE_OR_TIME_STOP=true|B368_RELEASE_(GRADLE_OR_MONITOR_EXIT|VERIFY_EXIT|RUST_OFF_EXIT|APK_COUNT)=[0-9]{1,3}|B368_RELEASE_APK=[1-9][0-9]{0,11}:[a-f0-9]{64}|B368_RELEASE_VERIFY_REASON=[A-Z][A-Z_0-9]{2,64}|B368_RELEASE_UNSIGNED_VERIFIED=true' "$p/release.summary" || :
+          grep -Ex 'B368_COMPILE_(ENTRY_MIB|MIN_MIB)=[0-9]{1,8}|B368_COMPILE_RESOURCE_OR_TIME_STOP=true|B368_RELEASE_(GRADLE_OR_MONITOR_EXIT|VERIFY_EXIT|RUST_OFF_EXIT|APK_COUNT)=[0-9]{1,3}|B368_RELEASE_APK=[1-9][0-9]{0,11}:[a-f0-9]{64}|B368_RELEASE_VERIFY_REASON=[A-Z][A-Z_0-9]{2,64}|B368_RELEASE_UNSIGNED_VERIFIED=true|B368_RESOURCE_(ZIP_COUNTS|MANAGED_COUNTS)=[0-9:]{1,36}|B368_RESOURCE_(MANAGED|NOTICES|MEMBERS)_EXIT=[0-9]{1,3}|B368_RESOURCE_(MANAGED|NOTICES|MEMBERS)_REASON=[A-Z_]{3,48}|B368_RESOURCE_(NPM_ROWS|PINNED_MEMBERS)=[0-9]{1,6}' "$p/release.summary" || :
           if [[ -f "$p/compile.log" ]]; then
             /usr/bin/python3 -sB "$p/online_b368_actual_unsigned_diagnostics.py" "$p/compile.log" "$p/receiver" 2>>"$out" || echo B368_RELEASE_DIAG=READER_REFUSED
           fi
+          if [[ -f "$p/compile.log" ]]; then
+            if grep -Eq '^> Task :app:optimizeStandardReleaseResources( |$)' "$p/compile.log"; then echo B368_RESOURCE_OPTIMIZE_TASK=PRESENT; else echo B368_RESOURCE_OPTIMIZE_TASK=ABSENT; fi
+          fi
           (( rc == 0 )) || exit "$rc"
           grep -Fxq 'B368_RELEASE_UNSIGNED_VERIFIED=true' "$p/release.summary"
-          stage=SEAL_UNSIGNED_APK
-          [[ $(sha256sum "$p/recipient.pem" | cut -d' ' -f1) = 10c7b995eedd7aa3cfb44167c4beb0b29f74c1b574744b80e37ebfe551ecb982 ]]
-          shopt -s nullglob
-          apks=("$p"/receiver/app/build/outputs/apk/standard/release/*-unsigned.apk)
-          [[ ${#apks[@]} = 1 && -f ${apks[0]} && ! -L ${apks[0]} ]]
-          apk_pin=$(sha256sum "${apks[0]}" | cut -d' ' -f1)
-          grep -Fxq "B368_RELEASE_APK=$(stat -c %s "${apks[0]}"):$apk_pin" "$p/release.summary"
-          sealed="$p/b368-unsigned-release.apk.cms"
-          [[ ! -e $sealed ]]
-          /usr/bin/openssl cms -encrypt -binary -stream -aes-256-gcm -in "${apks[0]}" -out "$sealed" -outform DER "$p/recipient.pem" 2>>"$out"
-          [[ -s $sealed && $(stat -c %s "$sealed") -gt $(stat -c %s "${apks[0]}") ]]
-          printf 'B368_SEALED_APK=%s:%s\n' "$(stat -c %s "$sealed")" "$(sha256sum "$sealed" | cut -d' ' -f1)"
-          printf 'sealed=%s\n' "$sealed" >> "$GITHUB_OUTPUT"
-          printf 'B368_FORMAL_ADMISSION=false\nB368_PLAINTEXT_APK_UPLOADED=false\n'
-      - name: Retain only authenticated-encrypted build output
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: b368-unsigned-release-sealed
-          path: ${{ steps.build.outputs.sealed }}
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 1
+          printf 'B368_FORMAL_ADMISSION=false\nB368_APK_UPLOADED=false\n'
