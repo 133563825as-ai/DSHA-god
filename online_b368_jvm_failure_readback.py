@@ -8,6 +8,14 @@ import sys
 from xml.etree import ElementTree as ET
 
 
+GROUP_PACKAGES = dict(core='CORE',saf='SAF',transfer='TRANSFER',ui='UI',runtime='RUNTIME',backup='BACKUP',screen='SCREEN')
+THROWS_SITES = {
+    'sameLengthCorruptReadbackCannotCommitAndLeavesExactPendingRow': (135, 'java.io.IOException'),
+    'rejectedVisibilityUpdateKeepsPendingBytesWithoutCompletion': (161, 'java.io.IOException'),
+    'failedCompleteJournalPreservesAlreadyVisibleVerifiedDestination': (173, 'java.io.IOException'),
+    'cancellationAfterReadbackBeforeGateCannotMakeDestinationVisible': (186, 'java.io.InterruptedIOException'),
+}
+
 TRANSFER_CLASSES = {
     'com.deepseekharness.app.transfer.DownloadServiceBehaviorTest',
     'com.deepseekharness.app.transfer.TransferPublisherBehaviorTest',
@@ -53,6 +61,28 @@ def transfer_outcome(case, failure):
     return 'FAIL', EXCEPTION_TYPES.get(failure.get('type'), 'OTHER'), file, line
 
 
+def assertion_result(key, failure):
+    if not key[0].endswith('.TransferPublisherBehaviorTest') or key[1] not in THROWS_SITES:
+        return None
+    line, expected = THROWS_SITES[key[1]]
+    text = failure.text or ''
+    top = CAUSE.split(text, maxsplit=1)[0]
+    stack = [s.strip() for s in top.splitlines() if s.strip().startswith('at ')]
+    junit = r'at org\.junit\.Assert\.assertThrows\(Assert\.java:[1-9][0-9]{0,4}\)'
+    site = f'at {key[0]}.{key[1]}(TransferPublisherBehaviorTest.java:{line})'
+    if (failure.get('type') != 'java.lang.AssertionError' or len(stack)<2
+            or not re.fullmatch(junit,stack[0])
+            or next((s for s in stack if not re.fullmatch(junit,s)),None)!=site):
+        return 'UNKNOWN'
+    message = failure.get('message', '').removeprefix('java.lang.AssertionError: ')
+    if message == f'expected {expected} to be thrown, but nothing was thrown':
+        return 'NOT_THROWN'
+    if re.fullmatch(r'unexpected exception type thrown; expected:<'+re.escape(expected)+
+                    r'(?:@[0-9a-f]{1,8})?> but was:<[A-Za-z0-9_.$]{1,200}(?:@[0-9a-f]{1,8})?>',message):
+        return 'WRONG_TYPE'
+    return 'UNKNOWN'
+
+
 def summarize(p):
     repo=p/'receiver'
     reports=repo/'app/build/test-results/testStandardDebugUnitTest'
@@ -64,7 +94,7 @@ def summarize(p):
     assert allowed and methods
     assert reports.resolve()==reports
     digest=hashlib.sha256(); counts=dict(files=0,cases=0,failed=0,skipped=0,unreadable=0)
-    failing={}; named={}; declared_class_failures=declared_method_failures=0
+    failing={}; named={}; grouped={}; declared_class_failures=declared_method_failures=0
     fixture_cases=(('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'completeProductionChainAppliesAllSpecializedStagesAndIsRepeatable'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'previousRuntimeGenerationCannotReceiveCurrentOverlayInPlace'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanRetirementRejectsModuleDriftAndPreservesOriginalBytes'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanHostMirrorContractSupportsRc5AndRc1FamilyOnly'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'lanRetirementRejectsUnknownVersionAndContractDrift'), ('com.deepseekharness.app.runtime.RuntimeToolsRegistryAndroidTest', 'oldLanExactReplacementAndIdempotenceRemainStrict'), ('com.deepseekharness.app.util.ManagedPatchRegistryIntegrationTest', 'everyActiveModuleRepairsAsAWholeAndRetiredUiNeverRuns'))
     assert set(fixture_cases)<=methods
     fixture_results={}
@@ -94,6 +124,9 @@ def summarize(p):
                 transfer_results[key]=transfer_outcome(case,result)
                 if result is not None:
                     transfer_causes[key]=transfer_cause(result)
+                    classified=assertion_result(key,result)
+                    if classified is not None:
+                        print(f'B368_JVM_ASSERT_THROWS={key[0]}:{key[1]}:{classified}')
             if key in fixture_cases:
                 assert key not in fixture_results
                 fixture_results[key]='FAIL' if result is not None else 'SKIPPED' if case.find('skipped') is not None else 'PASS'
@@ -103,7 +136,11 @@ def summarize(p):
                 kind=result.get('type','')
                 category=('TIMEOUT' if 'Timeout' in kind else 'ASSERTION' if 'Assertion' in kind
                           else 'INITIALIZATION' if case.get('name')=='initializationError' else 'OTHER')
-                if cls in allowed and re.fullmatch(r'[A-Za-z0-9_.$]{1,140}',cls):
+                bound = cls in allowed and re.fullmatch(r'[A-Za-z0-9_.$]{1,140}',cls) is not None
+                group = 'UNBOUND' if not bound else next((label for segment,label in GROUP_PACKAGES.items()
+                          if cls.startswith(f'com.deepseekharness.app.{segment}.')), 'OTHER_PLANNED')
+                grouped[group,category]=grouped.get((group,category),0)+1
+                if bound:
                     declared_class_failures+=1
                     failing[cls,category]=failing.get((cls,category),0)+1
                     method=case.get('name','')
@@ -120,6 +157,10 @@ def summarize(p):
         if (cls,method) in transfer_causes:
             inner, inner_file, inner_line = transfer_causes[cls,method]
             print(f'B368_JVM_TRANSFER_CAUSE={cls}:{method}:{inner}:{inner_file}:{inner_line}')
+    assert sum(grouped.values())==counts['failed']
+    print('B368_JVM_FAILURE_GROUP_VERSION=1')
+    for (group, category), number in sorted(grouped.items()):
+        print(f'B368_JVM_FAILURE_GROUP={group}:{category}:{number}')
     print('B368_JVM_XML_COUNTS='+':'.join(str(n) for n in counts.values()))
     print('B368_JVM_XML_CONTENT_SHA256='+digest.hexdigest())
     class_rows=sorted(failing.items())[:16]
