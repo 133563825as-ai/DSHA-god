@@ -1,6 +1,6 @@
 # Root-01 V2：原生请求最终提交原语
 
-状态：M0 已核对；M1 基础 API 已编写，等待 GREEN 验证。尚未接入 Root helper，不关闭 F01。
+状态：M0 已核对；M1 基础 API 的 15 项纯 JVM 契约通过，并有去同步保护负控。尚未接入 Root helper，不关闭 F01。
 
 ## 基线与范围
 
@@ -32,5 +32,9 @@ expectedAction 只匹配既有 request.action；尚未实现完整 payload 摘�
 - [x] 同步目标分支与创建隔离工作树，保留旧脏工作树。
 - [x] 编写 12 项直接编译生产 broker 的纯 Java 回归；RED 以缺少提交 API 的明确断言为预期，编译 / 下载错误不计有效 RED。
 - [x] 云端 RED：fbd786f3d49a24869d295354b7fc06dd8a46cc44，run 46275334873；编译成功，12 项均以 M1_FINAL_COMMIT_API_MISSING 失败，0 项通过。不是既有竞态的复现证明，只是新增 API 的契约反例。
-- [ ] 最小 API 实现与 GREEN。
+- [x] 最小 API 实现：6e17bff5193c4f8aee22af0b7d8a8bd41b35f169，定向 run 46275469639 的原 12 项通过。
+- [x] c14ce7d6b6072e02834c930f31006350d934ec57，定向 run 46275812325：扩充后 15 项通过；去掉最终提交方法的同步保护，3 项提交/撤销重叠用例精确失败。变异仅在 runner 临时副本，不修改检出与设备。
+- [x] tools/test-root-final-commit.py 登记进 host-tests.manifest.json fast 阶段；失败时先输出逐例证据再传播退出码。
+- [x] 独立复核提出两项 P2：缺少重叠竞态测试、wrapper 丢失败 stdout；已在 c14ce7d 补齐测试与日志传播并通过云端。复核原结论为 REQUEST_CHANGES，不改写为未经复核的 APPROVE。
+- [ ] 格式与源码描述符由云端规范化，重新跑完整 Source；6e17bff 的 contracts 曾因 CapabilityBroker launcher digest 未同步失败，不记通过。
 - [ ] 独立完整 diff 复核后才考虑创建 Draft PR；本阶段不合并、不发布、不操作真机。

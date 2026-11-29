@@ -27,9 +27,14 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           gradle-cache: 'false'
-      - uses: ./.github/actions/restore-handoff
+      # This job intentionally regenerates the stale source descriptor. Verify the handoff
+      # bytes first, then verify the descriptor only after canonical generation below.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact: ${{ needs.normalize-inputs.outputs.artifact }}
+          name: ${{ needs.normalize-inputs.outputs.artifact }}
+          path: ${{ runner.temp }}/dsha-handoff
+      - name: Verify and unpack exact input handoff
+        run: python3 tools/ci-handoff.py unpack --dir "$RUNNER_TEMP/dsha-handoff"
       - name: Generate canonical source and descriptor
         run: |
           python3 tools/format-java.py --write --files app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java
