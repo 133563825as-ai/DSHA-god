@@ -49,25 +49,10 @@ def main(p):
     assert {x[0].parent for x in snapshots.values()}=={Path(ptr['raw']).parent}
     for kind, (_,_,_,content) in snapshots.items():
         print(f'B368_X64_FIXTURE={kind}:682:{content}',flush=True)
-    name='tools/test-runtime-trial.mjs'; label=Path(name).name
-    case,=[x for x in json.loads((repo/'tools/host-tests.manifest.json').read_bytes())['tests'] if x['stage']=='runtime' and x['path']==name]
-    assert case['args']==['{modules}','{fixture}']
-    results={}
-    for variant,output in [('original',p/'runtime-trial-original'),('owned',repo/'app/build/runtime-trial-owned')]:
-        assert not output.exists()
-        mem=int(next(row for row in Path('/proc/meminfo').read_text().splitlines() if row.startswith('MemAvailable:')).split()[1])//1024
-        assert mem>=2048 and shutil.disk_usage(p).free>30*2**30
-        private_home=p/('home-'+variant); private_home.mkdir()
-        with (p/(variant+'.runner.log')).open('xb') as f:
-            rc=subprocess.run([sys.executable,'-sB','tools/run-host-tests.py','--stage','runtime','--only',label,'--node',node,
-                               '--raw',ptr['raw'],'--managed',ptr['managed'],'--output',output],cwd=repo,
-                               env=dict(os.environ,HOME=str(private_home)),stdout=f,stderr=subprocess.STDOUT,timeout=case['timeoutSeconds']+30).returncode
-        manifest=output/'manifest.json'; record=json.loads(manifest.read_bytes()); row,=record['tests']; log=output/(label+'.log')
-        assert record['requestedStage']=='runtime' and row['path']==name and row['logSha256']==digest(log)
-        assert (rc==0)==(record['status']=='PASS_FOR_SELECTED_STAGES' and row['status']=='PASS' and row.get('exitCode')==0)
-        text=log.read_text(encoding='utf8',errors='replace')
-        reason=('OUTPUT_PARENT' if 'Error: Unsafe test output directory' in text else 'NONE' if rc==0 else 'TEST_OR_RUNNER')
-        results[variant]=(rc,row['status'],reason,digest(log),digest(manifest))
+    import online_b368_previous_archive_check as history
+    before_archive=digest(p/'build212-runtime.bin')
+    rc=history.main(p,repo,ptr['raw'])
+    assert digest(p/'build212-runtime.bin')==before_archive
     assert digest(pointer)==pin and not git(repo,'status','--porcelain=v1','--untracked-files=all') and not git(repo,'remote')
     assert git(repo,'rev-parse','HEAD','HEAD^{tree}').decode().split()==[C,T]
     for r,mark,mark_hash,content in snapshots.values():
@@ -76,10 +61,8 @@ def main(p):
     for x in handoff['files']:
         f=repo/x['path']; assert f.resolve()==f and f.stat().st_size==x['bytes'] and digest(f)==x['sha256'] and bool(f.stat().st_mode&0o111)==x['executable']
     assert not any(f.suffix in {'.apk','.dex','.aab','.apks'} for f in (repo/'app/build').rglob('*'))
-    for variant,(rc,status,reason,log,manifest) in results.items():
-        print(f'B368_TRIAL_CASE={variant}:{status}:{rc}:{reason}:{log}:{manifest}',flush=True)
-    print('B368_TRIAL_RESEALED=2',flush=True)
-    return 0 if (results['original'][:3]==(1,'FAILED','OUTPUT_PARENT') and results['owned'][:3]==(0,'PASS','NONE')) else 1
+    print('B368_HISTORY_RESEALED=true',flush=True)
+    return rc
 
 
 if __name__=='__main__':
