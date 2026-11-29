@@ -1,5 +1,6 @@
 """Summarize a failed full JVM invocation without publishing its private reports."""
 import ast
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -8,6 +9,10 @@ import sys
 from xml.etree import ElementTree as ET
 
 
+UI_PREFIX = 'com.deepseekharness.app.ui.'
+UI_CLASSES = {'DeviceGrantsLayoutTest': 15, 'DeviceGrantsScreenModeTest': 7,
+              'DeviceGrantsSensitiveScreenTest': 3, 'GrantsAccordionTest': 3}
+UI_CASE = re.compile(r'[A-Za-z0-9_$]{1,90}')
 GROUP_PACKAGES = dict(core='CORE',saf='SAF',transfer='TRANSFER',ui='UI',runtime='RUNTIME',backup='BACKUP',screen='SCREEN')
 THROWS_SITES = {
     'sameLengthCorruptReadbackCannotCommitAndLeavesExactPendingRow': (135, 'java.io.IOException'),
@@ -83,6 +88,19 @@ def assertion_result(key, failure):
     return 'UNKNOWN'
 
 
+def ui_rows(allowed_methods, results):
+    names = {(cls, method) for cls, method in allowed_methods
+             if cls.startswith(UI_PREFIX) and cls.removeprefix(UI_PREFIX) in UI_CLASSES and UI_CASE.fullmatch(method)}
+    assert {s:sum(cls==UI_PREFIX+s for cls,_ in names) for s in UI_CLASSES}==UI_CLASSES
+    for cls, method in sorted(names):
+        items = results.get((cls, method), [])
+        if not items:
+            yield f'B368_JVM_UI_CASE={cls}:{method}:NOT_REPORTED:NONE:-:0:0'
+            continue
+        for (status, code, file, line), n in sorted(Counter(items).items()):
+            yield f'B368_JVM_UI_CASE={cls}:{method}:{status}:{code}:{file}:{line}:{n}'
+
+
 def summarize(p):
     repo=p/'receiver'
     reports=repo/'app/build/test-results/testStandardDebugUnitTest'
@@ -102,6 +120,8 @@ def summarize(p):
     assert len(transfer_cases)==12
     transfer_results={}
     transfer_causes={}
+    ui_results={}
+    ui_files={n+'.java' for n in UI_CLASSES}|{'DeviceGrantsFragment.java','ScreenOperationFragment.java','DeviceChannelsFragment.java'}
     paths=sorted(reports.glob('TEST-*.xml')) if reports.is_dir() else []
     assert len(paths)<=4096
     for file in paths:
@@ -119,6 +139,15 @@ def summarize(p):
             result=case.find('failure')
             if result is None:result=case.find('error')
             key=case.get('classname',''),case.get('name','')
+            if key in methods and key[0].startswith(UI_PREFIX) and key[0].removeprefix(UI_PREFIX) in UI_CLASSES:
+                if result is None:
+                    status = 'SKIPPED' if case.find('skipped') is not None else 'PASS'
+                    value = status, 'NONE', '-', 0
+                else:
+                    top = CAUSE.split(result.text or '', maxsplit=1)[0]
+                    file,line = next(((f,int(n)) for f,n in FRAME.findall(top) if f in ui_files), ('-',0))
+                    value = 'FAIL', EXCEPTION_TYPES.get(result.get('type'), 'OTHER'), file, line
+                ui_results.setdefault(key, []).append(value)
             if key in transfer_cases:
                 assert key not in transfer_results
                 transfer_results[key]=transfer_outcome(case,result)
@@ -157,6 +186,8 @@ def summarize(p):
         if (cls,method) in transfer_causes:
             inner, inner_file, inner_line = transfer_causes[cls,method]
             print(f'B368_JVM_TRANSFER_CAUSE={cls}:{method}:{inner}:{inner_file}:{inner_line}')
+    for row in ui_rows(methods, ui_results):
+        print(row)
     assert sum(grouped.values())==counts['failed']
     print('B368_JVM_FAILURE_GROUP_VERSION=1')
     for (group, category), number in sorted(grouped.items()):
