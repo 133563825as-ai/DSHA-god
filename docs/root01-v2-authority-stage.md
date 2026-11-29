@@ -37,4 +37,6 @@ expectedAction 只匹配既有 request.action；尚未实现完整 payload 摘�
 - [x] tools/test-root-final-commit.py 登记进 host-tests.manifest.json fast 阶段；失败时先输出逐例证据再传播退出码。
 - [x] 独立复核提出两项 P2：缺少重叠竞态测试、wrapper 丢失败 stdout；已在 c14ce7d 补齐测试与日志传播并通过云端。复核原结论为 REQUEST_CHANGES，不改写为未经复核的 APPROVE。
 - [ ] 格式与源码描述符由云端规范化，重新跑完整 Source；6e17bff 的 contracts 曾因 CapabilityBroker launcher digest 未同步失败，不记通过。
+- [x] 云端规范化 run 46276014609 全任务成功；逐项核对产物，仅 commitDispatch 签名换行、对应 launcher SHA256 与 runtimeId 变化。runtimeId 为 88f276eeac74f16e94e0fdb83567733d0bcf91be8401b22c125c86a91053ee4c。
+- [x] 本轮完整 diff 复核的两项 P2 已由测试修复：重叠场景加入 3 项屏障回归并经去同步负控命中；wrapper 在失败时先保留逐例输出再传播错误。没有未处理的该次审查问题；无独立复审 APPROVE 声明。
 - [ ] 独立完整 diff 复核后才考虑创建 Draft PR；本阶段不合并、不发布、不操作真机。

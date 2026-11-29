@@ -142,7 +142,8 @@ public final class CapabilityBroker {
    * <p>callback 一旦开始，无论正常返回或抛异常都消费许可；异常可能已产生副作用，不能重放。
    */
   public synchronized boolean commitDispatch(
-      DispatchPermit permit, String expectedAction, CommitAction commit) throws java.io.IOException {
+      DispatchPermit permit, String expectedAction, CommitAction commit)
+      throws java.io.IOException {
     if (permit == null
         || permit.owner != this
         || permit.committed
