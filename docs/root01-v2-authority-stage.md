@@ -1,6 +1,6 @@
 # Root-01 V2：原生请求最终提交原语
 
-状态：M0 已核对；M1 基础 API 待实现与定向验证。尚未接入 Root helper，不关闭 F01。
+状态：M0 已核对；M1 基础 API 已编写，等待 GREEN 验证。尚未接入 Root helper，不关闭 F01。
 
 ## 基线与范围
 
@@ -31,6 +31,6 @@ expectedAction 只匹配既有 request.action；尚未实现完整 payload 摘�
 
 - [x] 同步目标分支与创建隔离工作树，保留旧脏工作树。
 - [x] 编写 12 项直接编译生产 broker 的纯 Java 回归；RED 以缺少提交 API 的明确断言为预期，编译 / 下载错误不计有效 RED。
-- [ ] 记录云端 RED。
+- [x] 云端 RED：fbd786f3d49a24869d295354b7fc06dd8a46cc44，run 46275334873；编译成功，12 项均以 M1_FINAL_COMMIT_API_MISSING 失败，0 项通过。不是既有竞态的复现证明，只是新增 API 的契约反例。
 - [ ] 最小 API 实现与 GREEN。
 - [ ] 独立完整 diff 复核后才考虑创建 Draft PR；本阶段不合并、不发布、不操作真机。
