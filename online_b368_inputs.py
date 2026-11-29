@@ -14,8 +14,8 @@ import time
 import urllib.error
 import urllib.request
 
-C='c46848ff4aac0bda01a6115642d430e5b43c3929'
-T='f8b1a221792a5ffbe9da98a164b659a391e1bace'
+C='382f42032b1ef4e3aacc996b4ecf8c844158643b'
+T='887ce301ebe075dd25f6c99a8928ef4ae3dae57e'
 RUNTIME='c1bd68330a10776f304a92a19d8f82c184c1abf523275a9e28dbb2c2e764e4fe'
 BASELINE_TAR='f6d3a99c15eb75b5e1f6335aea0a4611203ee3409884fc32d77b9933f5d2262f'
 DESCRIPTOR='app/src/main/assets/runtime-descriptor.json'
@@ -37,10 +37,10 @@ def platform_ok(r,key,want):
     return ('!'+want) not in a and (not any(not x.startswith('!') for x in a) or want in a)
 
 
-def expected(root):
+def expected(root,cpu='arm64'):
     packages=json.loads((root/LOCK).read_bytes())['packages']
     for n in SKIP:assert packages[n]['optional'] is True
-    installed={n:r for n,r in packages.items() if n and n not in SKIP and all(platform_ok(r,k,v) for k,v in [('os','linux'),('cpu','arm64'),('libc','glibc')])}
+    installed={n:r for n,r in packages.items() if n and n not in SKIP and all(platform_ok(r,k,v) for k,v in [('os','linux'),('cpu',cpu),('libc','glibc')])}
     assert len(installed)==682 and len({r['integrity'] for r in installed.values()})==668
     return installed
 
@@ -49,8 +49,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 
 
-def acquire(p):
-    want=expected(p/'src'); qualified=re.compile(r'https://registry\.npmjs\.org/(?:@[\w.+-]+/)?[\w.+-]+/-/[\w.+-]+\.tgz',re.ASCII)
+def acquire(p,cpu='arm64',src=None):
+    want=expected(src or p/'src',cpu); qualified=re.compile(r'https://registry\.npmjs\.org/(?:@[\w.+-]+/)?[\w.+-]+/-/[\w.+-]+\.tgz',re.ASCII)
     registry={}
     for r in want.values():
         url=r['resolved']; pin=r['integrity']; assert qualified.fullmatch(url) and re.fullmatch(r'sha512-[A-Za-z0-9+/]{86}==',pin)
@@ -95,7 +95,7 @@ def acquire(p):
     from collections import Counter
     codes=Counter(k for k,n in out); total=sum(n for k,n in out)
     (p/'npm-status').write_text(''.join('B368_NPM_'+k+'='+str(v)+'\n' for k,v in sorted(codes.items())),encoding='ascii')
-    assert codes=={'OK':668} and total==156673237
+    assert codes=={'OK':668} and total=={'arm64':156673237,'x64':153584072}[cpu]
 
 
 def offline(p):
@@ -153,9 +153,9 @@ def offline(p):
     print('B368_FACADE_HANDOFF_TAR='+result['tarSha256'])
     body=(hd/'handoff.json').read_bytes()
     assert json.loads(body)['commit']==C and body.count(C.encode())==1
-    projected=body.replace(C.encode(),b'0ae10c8825001789e86871a81ec9218d3f0d2f1a',1)
-    assert hashlib.sha256(projected).hexdigest()=='2021dcc745c188633c4a409e4265c4de86abbd258b71147300169ee80ef99e76'
-    assert hashlib.sha256(body).hexdigest()!='2021dcc745c188633c4a409e4265c4de86abbd258b71147300169ee80ef99e76'
+    projected=body.replace(C.encode(),b'3ab5159eb7fe2667aebe197ad879c121c998caed',1)
+    assert hashlib.sha256(projected).hexdigest()=='d8fbba4d5e9d226690c903869836b8469de03320c2ecc5bf0cf16c67910d945f'
+    assert hashlib.sha256(body).hexdigest()!='d8fbba4d5e9d226690c903869836b8469de03320c2ecc5bf0cf16c67910d945f'
     print('B368_PINNED_MANIFEST_PROJECTION=PASS')
     print('B368_FACADE_HANDOFF_MANIFEST='+digest(hd/'handoff.json'))
     print('B368_FACADE_HANDOFF_DESCRIPTOR='+NEW_DESCRIPTOR)
@@ -163,5 +163,8 @@ def offline(p):
 
 
 if __name__=='__main__':
-    assert __debug__ and len(sys.argv)==3 and sys.argv[1] in ('acquire','offline')
-    (acquire if sys.argv[1]=='acquire' else offline)(Path(sys.argv[2]))
+    assert __debug__ and len(sys.argv)==3 and sys.argv[1] in ('acquire','acquire-x64','offline')
+    p=Path(sys.argv[2]); mode=sys.argv[1]
+    if mode=='acquire-x64': acquire(p/'x64','x64',p/'src')
+    elif mode=='acquire': acquire(p)
+    else: offline(p)

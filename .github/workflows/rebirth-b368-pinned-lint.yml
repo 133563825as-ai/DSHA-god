@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-pinned-lint' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-pinned-lint' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '3f072cb6bb38f8979988512b36c508f1e8c13d05'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -13,11 +13,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Server-requested same-origin cooldown; stop before any supply activity.
+          cooldown_epoch=1795983186
+          now_epoch=$(/usr/bin/date -u +%s)
+          [[ "$now_epoch" =~ ^[1-9][0-9]{9}$ ]]
+          if (( now_epoch < cooldown_epoch )); then
+            echo B368_ROBO_COOLDOWN=HOLD
+            exit 1
+          fi
+          echo B368_ROBO_COOLDOWN=ELAPSED
           umask 077
           set +x
           p=$(mktemp -d "$RUNNER_TEMP/b368-restore-XXXXXXXX")
-          c=c46848ff4aac0bda01a6115642d430e5b43c3929
-          t=f8b1a221792a5ffbe9da98a164b659a391e1bace
+          c=382f42032b1ef4e3aacc996b4ecf8c844158643b
+          t=887ce301ebe075dd25f6c99a8928ef4ae3dae57e
           hash=2c8dc3fa494a5faf6f65cafa966b47d234a3331c30396198005cedfccca82cad
           url=https://github.com/SunsetRNE/DSHA-Sunset-mod/releases/download/fixed-inputs-20261113/dsha-a-su-fixed-inputs-20261113-build364.zip
           stage=SOURCE
@@ -111,7 +120,7 @@ jobs:
           stage=EXACT_HANDOFF_READBACK
           grep -Fx "B368_FACADE_HANDOFF_TAR=3a34fcc0d6532cb338cd85a1c4b683aec865d15be17ef57aaee2e28938fa47d1" "$p/new-handoff.summary"
           grep -Fx B368_PINNED_MANIFEST_PROJECTION=PASS "$p/new-handoff.summary"
-          grep -Fx "B368_FACADE_HANDOFF_MANIFEST=ef6e457330fc8123db5cfc624aa73e0e1932165f6fe0ba11863125e9b059d2b5" "$p/new-handoff.summary"
+          grep -Fx "B368_FACADE_HANDOFF_MANIFEST=47dbb82b3e5c11d4bc8b1a9516225d2413bc08c410096bf396cb74b26ba397a0" "$p/new-handoff.summary"
           grep -Fx "B368_FACADE_HANDOFF_DESCRIPTOR=d81d53a901eb819691ac729411b2f7f7bd8763a352b4d6caee0225defeacf6ea" "$p/new-handoff.summary"
           grep -Fx B368_FACADE_BASELINE_PROJECTION=PASS "$p/new-handoff.summary"
           printf 'B368_CURRENT_HANDOFF=14\n'
