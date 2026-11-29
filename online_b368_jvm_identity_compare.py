@@ -93,8 +93,8 @@ def main():
         lane = p/('compare-'+mode); lane.mkdir()
         plan_path = lane/'plan.json'
         sp.check_output(py+['tools/unit_test_contract.py','plan','--root',repo,'--output',plan_path],cwd=repo,timeout=120)
-        assert hashlib.sha256(plan_path.read_bytes()).hexdigest() == '36e8e21fed962c0b7814e87bb267fc1dd9fcf7cf455681772955b09d41c33864'
-        print(f'B368_FIXTURE_PLAN={mode}:36e8e21fed962c0b7814e87bb267fc1dd9fcf7cf455681772955b09d41c33864',flush=True)
+        assert hashlib.sha256(plan_path.read_bytes()).hexdigest() == '7c425338f38001a5243bb1c924f0a1f93528084d7488bd855eab9870fcb001d2'
+        print(f'B368_FIXTURE_PLAN={mode}:7c425338f38001a5243bb1c924f0a1f93528084d7488bd855eab9870fcb001d2',flush=True)
         flags = list(opts)
         if mode == 'mod':
             flags.remove('-Pdsha.identity=rebirth'); flags.remove('-Pdsha.rebirthCandidate=true')
