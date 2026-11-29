@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-actual-unsigned-release' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '53d429a8174e21dbe47349c53e003d8aa323e8a8'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-actual-unsigned-release' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.before == '6e0e56ebbaa2410a9f4160ee60965f80f44223e4'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -65,7 +65,7 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-            for f in online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_compile_diagnostics.py online_b368_actual_unsigned_diagnostics.py online_b368_actual_unsigned_readback.py baseline-runtime-descriptor.json; do
+            for f in online_b368_lint_supply.init.gradle online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_compile_diagnostics.py online_b368_actual_unsigned_diagnostics.py online_b368_actual_unsigned_readback.py baseline-runtime-descriptor.json; do
               git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"
             done
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
@@ -174,13 +174,15 @@ jobs:
           cd "$p/receiver"
           opts=(--no-daemon --no-parallel --no-configuration-cache --no-build-cache --max-workers=1 --dependency-verification=strict --console=plain
             '-Dorg.gradle.jvmargs=-Xmx2048m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8' -Pdsha.identity=rebirth -Pdsha.rebirthCandidate=true -Pdsha.unsignedPackage=true -Pdsha.rust.mode=off -Pandroid.builder.sdkDownload=false -Porg.gradle.java.installations.auto-download=false)
-          for m in runtime compile aapt2 kotlin; do
+          for m in runtime compile aapt2 kotlin lint; do
+            supply_init="$p/online_b368_compile_supply.init.gradle"
+            if [[ $m = lint ]]; then supply_init="$p/online_b368_lint_supply.init.gradle"; fi
             stage="SUPPLY_${m^^}"
             rc=0
             supply_log="$p/$m.supply.log"
             env -i PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
               DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_ORIGIN_MODE="$m" B368_ORIGIN_REPORT="$p/$m.supply.json" \
-              "$g" "${opts[@]}" --project-cache-dir "$p/p-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368ActualOrigin >"$supply_log" 2>&1 || rc=$?
+              "$g" "${opts[@]}" --project-cache-dir "$p/p-cache" -I "$supply_init" :app:probeB368ActualOrigin >"$supply_log" 2>&1 || rc=$?
             printf 'B368_RELEASE_SUPPLY=%s:%s\n' "$m" "$rc"
             if (( rc != 0 )); then
               /usr/bin/python3 -sB "$p/online_b368_actual_unsigned_diagnostics.py" "$supply_log" "$p/receiver" 2>>"$out" || echo B368_RELEASE_DIAG=READER_REFUSED
@@ -188,6 +190,16 @@ jobs:
             fi
             [[ -s "$p/$m.supply.json" ]]
           done
+          python3 -IB - "$p/lint.supply.json" <<'PY'
+          import json,sys
+          from pathlib import Path
+          q=json.loads(Path(sys.argv[1]).read_bytes()); assert q['mode']=='lint' and q['offline'] is False
+          assert len(q['rows'])==67 and type(q['localRules']) is int and 0<=q['localRules']<=100
+          print('B368_LINT_SUPPLY_TOOL_ROWS='+str(len(q['rows'])))
+          print('B368_LINT_SUPPLY_RULE_ROWS='+str(q['localRules']))
+          assert 1<=len(q['desugarRows'])<=8
+          print('B368_LINT_SUPPLY_DESUGAR_ROWS='+str(len(q['desugarRows'])))
+          PY
           [[ ! -e "$p/receiver/app/build" ]]
           stage=ACTUAL_UNSIGNED_RELEASE
           rc=0
