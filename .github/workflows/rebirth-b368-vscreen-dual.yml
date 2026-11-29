@@ -5,7 +5,7 @@ on:
 permissions: {}
 jobs:
   verify:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-vscreen-dual' && github.event_name == 'push' && github.event.before == '76885b3eab28a8c6387260fe6f16928dd88a38ec' && github.event.after == github.sha && github.run_attempt == '1'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-vscreen-dual' && github.event_name == 'push' && github.event.before == '50613d0f0fae3e4549069b73cd0f5fac5316fc79' && github.event.after == github.sha && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -15,8 +15,8 @@ jobs:
           set -euo pipefail
           umask 077
           set +x
-          c=e403f2f44a08777fa633ce2c601b4b663a330ec8
-          t=446e373ec03a2d8bb5d74eda02451bcb53dda8b1
+          c=382f42032b1ef4e3aacc996b4ecf8c844158643b
+          t=887ce301ebe075dd25f6c99a8928ef4ae3dae57e
           p=$(mktemp -d "$RUNNER_TEMP/b368-fast-tools-XXXXXXXX")
           private="$p/private.log"
           stage=SOURCE
