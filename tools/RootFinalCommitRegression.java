@@ -34,6 +34,52 @@ public final class RootFinalCommitRegression {
     if (!value) throw new AssertionError(message);
   }
 
+  static void alreadyCommittingSerializesRevocation(String kind) throws Exception {
+    var f = new Fixture(); var permit = f.permit(); var pool = Executors.newFixedThreadPool(2);
+    var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
+    var attempted = new CountDownLatch(1); var revoked = new CountDownLatch(1);
+    var committer = new java.util.concurrent.atomic.AtomicReference<Thread>();
+    var revoker = new java.util.concurrent.atomic.AtomicReference<Thread>();
+    try {
+      var committing = pool.submit(() -> commit(f.broker, permit, "fixture:id", () -> {
+        committer.set(Thread.currentThread()); entered.countDown();
+        require(release.await(5, TimeUnit.SECONDS), "callback release timeout");
+      }));
+      require(entered.await(5, TimeUnit.SECONDS), "callback not entered");
+      var revoking = pool.submit(() -> {
+        revoker.set(Thread.currentThread()); attempted.countDown();
+        switch (kind) {
+          case "cancel" -> f.broker.cancel(f.request);
+          case "revoke" -> f.broker.revoke("root");
+          case "all" -> f.broker.revokeAll();
+          default -> throw new AssertionError("bad revoke kind");
+        }
+        revoked.countDown();
+      });
+      require(attempted.await(5, TimeUnit.SECONDS), "revoker not started");
+      boolean blockedByCommit = false;
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+      var threads = java.lang.management.ManagementFactory.getThreadMXBean();
+      while (System.nanoTime() < deadline && revoked.getCount() != 0) {
+        var info = threads.getThreadInfo(revoker.get().getId());
+        if (info != null && info.getThreadState() == Thread.State.BLOCKED
+            && info.getLockOwnerId() == committer.get().getId()
+            && info.getLockInfo() != null
+            && info.getLockInfo().getIdentityHashCode() == System.identityHashCode(f.broker)) {
+          blockedByCommit = true; break;
+        }
+        Thread.yield();
+      }
+      require(blockedByCommit, "revocation was not serialized with final callback");
+      require(revoked.getCount() == 1, "revocation returned before prior commit finished");
+      release.countDown();
+      require(committing.get(5, TimeUnit.SECONDS), "prior commit failed");
+      revoking.get(5, TimeUnit.SECONDS);
+      require(revoked.getCount() == 0, "revocation not completed");
+      require(!commit(f.broker, permit, "fixture:id", () -> { throw new AssertionError("resent"); }), "old permit");
+    } finally { release.countDown(); pool.shutdownNow(); }
+  }
+
   // Reflection lets the RED version compile against the actual baseline without a fake broker.
   static boolean commit(CapabilityBroker broker, CapabilityBroker.DispatchPermit permit,
       String action, Check callback) throws Exception {
@@ -127,6 +173,9 @@ public final class RootFinalCommitRegression {
         require(a != b && calls.get() == 1, "single winner");
       } finally { pool.shutdownNow(); }
     });
+    tests.put("commit-before-cancel-is-serialized", () -> alreadyCommittingSerializesRevocation("cancel"));
+    tests.put("commit-before-revoke-is-serialized", () -> alreadyCommittingSerializesRevocation("revoke"));
+    tests.put("commit-before-global-revoke-is-serialized", () -> alreadyCommittingSerializesRevocation("all"));
     int failed = 0;
     for (var entry : tests.entrySet()) {
       try { entry.getValue().run(); System.out.println("PASS " + entry.getKey()); }

@@ -2,6 +2,16 @@
   "schema": 1,
   "tests": [
     {
+      "path": "tools/test-root-final-commit.py",
+      "stage": "fast",
+      "requires": ["python39", "jdk17"],
+      "args": [],
+      "timeoutSeconds": 120,
+      "environment": {},
+      "reason": "Production CapabilityBroker final commit single-use, revocation and exception contracts; not Root helper, target or device acceptance.",
+      "cli": "No arguments; JAVA_HOME selects JDK17. No Android or real device execution."
+    },
+    {
       "path": "tools/test-sprout-host-jars.py",
       "stage": "fast",
       "requires": ["python39"],

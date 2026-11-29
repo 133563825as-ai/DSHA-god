@@ -3,9 +3,43 @@ on:
   push:
     branches: ['codex/root01-v2-authority-20261129']
   workflow_dispatch:
+    inputs:
+      normalize:
+        description: Produce reviewed formatter and descriptor outputs in an artifact
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
+  normalize-inputs:
+    if: github.event_name == 'workflow_dispatch' && inputs.normalize
+    uses: ./.github/workflows/_node-inputs.yml
+    with:
+      rebuild_runtime: false
+  normalize:
+    needs: normalize-inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          gradle-cache: 'false'
+      - uses: ./.github/actions/restore-handoff
+        with:
+          artifact: ${{ needs.normalize-inputs.outputs.artifact }}
+      - name: Generate canonical source and descriptor
+        run: |
+          python3 tools/format-java.py --write --files app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java
+          python3 tools/prepare-runtime-descriptor.py --write
+          python3 tools/verify-runtime-descriptor-source.py
+          tar -czf normalized-root01.tgz app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java app/src/main/assets/runtime-descriptor.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: root01-v2-canonical-source
+          path: normalized-root01.tgz
   regression:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -16,22 +50,19 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
         with:
           gradle-cache: 'false'
-      - name: Compile production broker and regression
-        run: |
-          mkdir -p "$RUNNER_TEMP/root01-classes"
-          javac -d "$RUNNER_TEMP/root01-classes" \
-            app/src/main/java/com/deepseekharness/app/core/RuntimeSnapshot.java \
-            app/src/main/java/com/deepseekharness/app/capabilities/TargetEvidence.java \
-            app/src/main/java/com/deepseekharness/app/capabilities/CapabilityRequest.java \
-            app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java \
-            tools/RootFinalCommitRegression.java
       - name: Run final commit regressions
         run: |
           set -o pipefail
-          java -cp "$RUNNER_TEMP/root01-classes" RootFinalCommitRegression | tee root01-v2-results.txt
+          python3 tools/test-root-final-commit.py | tee root01-v2-results.txt
+      - name: Verify removed-serialization negative control
+        run: |
+          set -o pipefail
+          python3 tools/test-root-final-commit.py --negative-control | tee root01-v2-negative-control.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: root01-v2-authority-results
-          path: root01-v2-results.txt
+          path: |
+            root01-v2-results.txt
+            root01-v2-negative-control.txt
           if-no-files-found: warn
