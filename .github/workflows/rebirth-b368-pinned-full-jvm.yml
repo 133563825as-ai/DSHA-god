@@ -75,7 +75,7 @@ jobs:
           stage=WORKER_PINS
           [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = 2e101b45eeda859f4e6d8fa5586d901c4b10be4a269706b2637011085f6b4990 ]]
           [[ $(sha256sum "$p/PatchGradleTransport.java" | cut -d' ' -f1) = 24fc21265f625139e04f443823a5b657fdcd61e4af2c939e0915b341893efc8d ]]
-          [[ $(sha256sum "$p/prepare_transport.py" | cut -d' ' -f1) = 54e971d967728e9a5f12e48382ac27e9ac4728f7536241fbc7486ee8eb338580 ]]
+          [[ $(sha256sum "$p/prepare_transport.py" | cut -d' ' -f1) = e307221b896c92c3c12b6de28e79046811f83e96b905f90769602c5aa0dd8b99 ]]
           [[ $(sha256sum "$p/online_b368_jvm_supply.init.gradle" | cut -d' ' -f1) = 79999bb2889f6b2edc504bd954347271232b60c755f0ecaac4e1ded98feb2d82 ]]
           [[ $(sha256sum "$p/online_b368_full_jvm_diagnostics.py" | cut -d' ' -f1) = 6868c4ec17d164677391776908f5e4983db8dc354dbc041c42ec28146f2ff673 ]]
           [[ $(sha256sum "$p/online_b368_compile_diagnostics.py" | cut -d' ' -f1) = bd788a12957539919825b55fb60021202f3284f7ad0907f2d9d857f0a2dcaff0 ]]
@@ -181,10 +181,21 @@ jobs:
               with n.open('xb') as f:f.write(b)
           PY
           echo B368_SDK_REGISTERED_METADATA=HOSTED_PACKAGE_XML_WITH_MATCHING_TOOL_BYTES
-          stage=TRANSPORT_GUARD
+          stage=TRANSPORT_PREPARE
           env -i PATH=/usr/bin:/bin HOME="$p/home" /usr/bin/python3 -IB "$p/prepare_transport.py" "$p/g.zip" "$j" "$p/guarded" >>"$out" 2>&1
           gg="$p/guarded/gradle-9.3.1/bin/gradle"
+          stage=TRANSPORT_LAUNCHER_MODE
           [[ -x "$gg" && ! -e "$p/net.stop" ]]
+          stage=TRANSPORT_OFFLINE_SMOKE
+          sudo -n /usr/bin/unshare -n /bin/bash -ec '
+            /usr/sbin/ip link set lo up
+            test "$({ /usr/sbin/ip -o link; } | wc -l)" = 1
+            test -z "$({ /usr/sbin/ip route show; })" && test -z "$({ /usr/sbin/ip -6 route show default; })"
+            p=$1; j=$2; gg=$3
+            exec /usr/bin/setpriv --reuid="$4" --regid="$5" --clear-groups --no-new-privs /usr/bin/env -i \
+              PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" HOME="$p/home" GRADLE_USER_HOME="$p/guard-smoke-home" "$gg" --offline --version
+          ' smoke "$p" "$j" "$gg" "$uid" "$gid" >>"$out" 2>&1
+          echo B368_TRANSPORT_OFFLINE_SMOKE=PASS
           stage=COMPILER_SUPPLY
           cd "$p/receiver"
           opts=(--no-daemon --no-parallel --no-configuration-cache --no-build-cache --max-workers=1 --dependency-verification=strict --console=plain

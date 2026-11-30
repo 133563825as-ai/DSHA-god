@@ -25,6 +25,14 @@ def prepare(distribution, java_home, root):
     with ZipFile(distribution) as z:
         assert z.testzip() is None
         z.extractall(root)
+        if os.name != 'nt':
+            entry=z.getinfo('gradle-9.3.1/bin/gradle')
+            mode=(entry.external_attr >> 16) & 0o777
+            assert entry.create_system==3 and mode & 0o100
+            runner=root/entry.filename
+            # ZipFile.extractall does not transfer Unix permission bits.
+            runner.chmod(mode)
+            assert os.access(runner,os.X_OK)
     dist=root/'gradle-9.3.1'; lib=dist/'lib'
     http=root/HTTP; assert digest(http)==JAR
     exe=lambda n: java_home/'bin'/(n+('.exe' if sys.platform=='win32' else ''))
