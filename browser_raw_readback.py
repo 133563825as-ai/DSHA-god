@@ -6,8 +6,9 @@ import re
 import sys
 
 CASES = {
-    'tools/test-ui-operation-pending.mjs': 'ui-operation-pending',
-    'tools/test-browser-fixture-assets.mjs': 'browser-fixture-assets',
+    'tools/test-subagent-touch.mjs': 'subagent-touch',
+    'tools/test-mobile-locales-browser.mjs': 'mobile-locales',
+    'tools/test-file-image-lifetime.mjs': 'file-image-lifetime',
 }
 RAW = '8757b481e9a399967d5f5681f4c102202a3902554804184d275a55fbd1bed41d'
 

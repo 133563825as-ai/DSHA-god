@@ -1,18 +1,18 @@
-name: Rebirth b368 isolated Chromium UI and asset checks
+name: Rebirth b368 isolated Chromium React checks A
 on:
   push:
-    branches: [validate/rebirth-b368-chromium-raw-ui-assets]
+    branches: [validate/rebirth-b368-chromium-react-a]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-raw-ui-assets' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-react-a' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Run frozen UI pending and asset checks with sealed x64 inputs
+      - name: Run three frozen Chromium checks with verified React reference
         shell: bash
         run: |
           set -euo pipefail
@@ -75,7 +75,7 @@ jobs:
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4cf14ffd0d773246b8f6f96d280477606610828ede9a6c893ee95f931420d98f ]]
           [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
-          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = ebd5768f68c234acc7d41016c8d905e55d3273e0e21084345e4878c593214fe5 ]]
+          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = fde8ea1e4c9f485e264ec8ad706e1fb27364f7f392ea3329f7f7973683b4e8b8 ]]
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
@@ -153,6 +153,17 @@ jobs:
           PY
           printf 'B368_CHROMIUM_TOOL=1.64.1:1248:156.0.8078.4:%s\n' "$(sha256sum "$shell" | cut -d' ' -f1)"
           [[ $(sha256sum "$shell" | cut -d' ' -f1) = 4fa61f0ba0b4f89b7bec242c32ca16d3bccf69dbfef0651924a9ba8fede5f9d6 ]]
+          stage=REACT_PUBLIC_SUPPLY
+          [[ $(sha256sum "$p/receiver/tools/browser-react-reference.lock.json" | cut -d' ' -f1) = aa8b39179e65a8c8f703d79526a39060b5cd0291cad27f8a65f9caa28c34c03c ]]
+          [[ $(sha256sum "$p/receiver/tools/prepare-browser-react-reference.py" | cut -d' ' -f1) = 64f0728a50770ab6456f7117195e8768cecdb381f21c958d3321bf95943e9a5f ]]
+          mkdir "$p/react-in"
+          for name in react react-dom; do
+            code=$(env -i PATH=/usr/bin:/bin HOME="$p/home" curl --disable --silent --show-error --proto '=https' --max-time 45 --max-filesize 10485760 --output "$p/react-in/$name-18.3.1.tgz" --write-out '%{http_code}' -- "https://registry.npmjs.org/$name/-/$name-18.3.1.tgz" 2>>"$out")
+            if [[ "$code" != 200 ]]; then
+              [[ "$code" =~ ^[1-5][0-9][0-9]$ ]] && printf 'B368_REACT_HTTP=%s\n' "$code"
+              exit 1
+            fi
+          done
           stage=BROWSER_RAW_OFFLINE
           sudo -n /usr/bin/unshare -nm --propagation private /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
             p=$1; nodebin=$2; uid=$3; gid=$4
@@ -176,13 +187,24 @@ jobs:
             test "$(realpath -e "$raw")" = "$raw"
             case "$raw" in "$store/"*) ;; *) exit 1;; esac
             cd "$p/receiver"
+            react="$p/receiver/app/build/browser-react-reference"
+            test ! -e "$react"
+            mkdir "$react"
+            cp -- "$p/react-in/"*.tgz "$react/"
+            as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py >>"$p/react.log" 2>&1
+            mount --bind "$react" "$react"
+            mount -o remount,bind,ro,nosuid,nodev "$react"
+            as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
+            printf "B368_REACT_REFERENCE=18.3.1:2:OFFLINE_VERIFIED\n"
             rc=0
             as_runner /usr/bin/python3 -sB tools/run-host-tests.py --stage runtime \
               --node "$nodebin/node" --raw "$raw" --playwright "$p/npm/node_modules/playwright" \
               --browsers-path "$p/browsers" --browser-engine chromium --output "$p/browser-report" \
-              --only test-ui-operation-pending.mjs --only test-browser-fixture-assets.mjs >"$p/browser-runner.log" 2>&1 || rc=$?
+              --only test-subagent-touch.mjs --only test-mobile-locales-browser.mjs --only test-file-image-lifetime.mjs >"$p/browser-runner.log" 2>&1 || rc=$?
             printf "B368_BROWSER_RAW_RUNNER_EXIT=%d\n" "$rc"
             as_runner /usr/bin/python3 -IB "$p/browser_raw_readback.py" "$p/browser-report" "$raw" "$rc"
+            as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
+            printf "B368_REACT_RESEAL=PASS\n"
             exit "$rc"
           ' isolated "$p" "$nodebin" "$uid" "$gid" 2>>"$out"
           stage=RESEAL
