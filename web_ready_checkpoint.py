@@ -114,6 +114,26 @@ def instrument(data):
     return out
 
 
+def with_module_observations(data):
+    from web_ready_module_shapes import CONSOLE, INJECT, ROUTE
+    original = instrument(data)
+    hold = b' let patched=0,heldMutation=false,releaseMutation;\n'
+    route = b'    patched++;return route.fulfill({response,body});\n'
+    before = b" await page.addInitScript({content:'window.__DSHA_NATIVE_PLUGINS__=true;'});\n"
+    pairs = [(hold,INJECT.encode('utf8')+hold),(route,ROUTE.encode('utf8')),
+             (before,CONSOLE.encode('utf8')+before)]
+    updated = original
+    for key,value in pairs:
+        assert updated.count(key)==1
+        updated=updated.replace(key,value)
+    reverse=updated
+    for key,value in reversed(pairs):
+        assert reverse.count(value)==1
+        reverse=reverse.replace(value,key)
+    assert reverse==original
+    return updated
+
+
 def reached(log, passed):
     prefix = b'DSHA_WEB_READY_STEP='
     seen = [row[len(prefix):] for row in log.splitlines() if row.startswith(prefix)]
@@ -164,7 +184,7 @@ def main():
     assert len(sys.argv)==3
     src,dst=map(Path,sys.argv[1:])
     assert src.is_file() and not src.is_symlink() and src.name=='test-web-ready-host.mjs'
-    content=instrument(src.read_bytes())
+    content=with_module_observations(src.read_bytes())
     # The caller binds this private copy at the original path in a private mount namespace.
     # Running it from another directory would change import.meta paths and test inputs.
     with dst.open('xb') as f:

@@ -38,6 +38,7 @@ def inspect(report, expected_raw, code):
 def main(p, expected_raw, code):
     from browser_host_state import read_owned
     from web_ready_checkpoint import ack_markers, failure_shape, reached
+    from web_ready_module_shapes import shape
     path = p / 'manifest.json'
     assert path.is_file() and not path.is_symlink() and 0 < path.stat().st_size < 2**20
     report = json.loads(path.read_bytes())
@@ -52,6 +53,7 @@ def main(p, expected_raw, code):
         assert row['status']=='FAILED' and code!=0
         markers.append('B368_WEB_READY_FAILURE_SHAPE='+snapshot)
     markers.extend(ack_markers(log, last, snapshot))
+    markers.append(shape(log))
     print(*markers, sep='\n')
 
 

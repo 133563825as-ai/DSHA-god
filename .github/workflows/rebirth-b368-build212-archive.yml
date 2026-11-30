@@ -1,18 +1,18 @@
 name: Rebirth b368 frozen Chromium host failure sites
 on:
   push:
-    branches: [validate/rebirth-b368-web-ready-ack-readback]
+    branches: [validate/rebirth-b368-web-ready-module-shapes]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-web-ready-ack-readback' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-web-ready-module-shapes' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Read fixed welcome acknowledgement categories around the original wait
+      - name: Observe fixed client module stages around the original welcome wait
         shell: bash
         run: |
           set -euo pipefail
@@ -68,16 +68,17 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-              for f in browser_raw_readback.py online_b368_jvm_x64_fixture.py browser_host_state.py web_ready_checkpoint.py; do git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"; done
+              for f in browser_raw_readback.py online_b368_jvm_x64_fixture.py browser_host_state.py web_ready_checkpoint.py web_ready_module_shapes.py; do git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"; done
              git -C "$1/worker" show FETCH_HEAD:baseline-runtime-descriptor.json > "$1/baseline-runtime-descriptor.json"
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
           [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4cf14ffd0d773246b8f6f96d280477606610828ede9a6c893ee95f931420d98f ]]
           [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
-          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = 3f548e46e993be03560a12cbfcc2d8cc005e0281b611cf5458249e3266c2fe76 ]]
+          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = 20a6a2037ec0fc086e4ab26723de7ccc431d7bbe1079a4c9ca6eeb5dbba65256 ]]
           [[ $(sha256sum "$p/browser_host_state.py" | cut -d' ' -f1) = 464cb566b15e38d8cf745e2502f399d445b9d4cce61e15bf37db99fd29d74e58 ]]
-          [[ $(sha256sum "$p/web_ready_checkpoint.py" | cut -d' ' -f1) = c3726bf9e4bb2c1a64180a8096e014dbbc498b280297799fb52e59f7aa760ce4 ]]
+          [[ $(sha256sum "$p/web_ready_checkpoint.py" | cut -d' ' -f1) = 7b580a2328e44fff35397df8846bcfa96fe19e3c244e5a1129338aa8005ab2bc ]]
+          [[ $(sha256sum "$p/web_ready_module_shapes.py" | cut -d' ' -f1) = ef843b45bf1b39a74f5acbbd098aa22edd340a5fae78d3ffc49f8b3868a16585 ]]
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
@@ -202,12 +203,12 @@ jobs:
             diag="$p/test-web-ready-observer.mjs"
             pin=21f11615f38f9b9a4dedb3c9337050babd827eb6c8ffe5b16fec1b14eee0df1b
             test "$(realpath -e "$src")" = "$src"
-            as_runner /usr/bin/python3 -IB "$p/web_ready_checkpoint.py" "$src" "$diag" >"$p/diagnostic-copy.sha"
+            as_runner /usr/bin/python3 -sB "$p/web_ready_checkpoint.py" "$src" "$diag" >"$p/diagnostic-copy.sha"
             as_runner "$nodebin/node" --check "$diag"
             mount --bind "$diag" "$src"
             mount -o remount,bind,ro,nosuid,nodev "$src"
             test "$src" -ef "$diag"
-            printf "B368_WEB_READY_DIAGNOSTIC_COPY=CHECKPOINTS_ONLY\n"
+            printf "B368_WEB_READY_DIAGNOSTIC_COPY=CHECKPOINTS_AND_MODULE_SHAPE\n"
             rc=0
             as_runner /usr/bin/python3 -sB tools/run-host-tests.py --stage runtime \
               --node "$nodebin/node" --raw "$raw" --playwright "$p/npm/node_modules/playwright" \
