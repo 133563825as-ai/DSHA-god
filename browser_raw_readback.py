@@ -6,7 +6,8 @@ import re
 import sys
 
 CASES = {
-    'tools/test-recovery-profile-boot.mjs': 'recovery-profile',
+    'tools/test-ui-operation-pending.mjs': 'ui-operation-pending',
+    'tools/test-browser-fixture-assets.mjs': 'browser-fixture-assets',
 }
 RAW = '8757b481e9a399967d5f5681f4c102202a3902554804184d275a55fbd1bed41d'
 
