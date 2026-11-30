@@ -1,104 +1,82 @@
-name: Rebirth b368 two frozen Chromium runtime checks
+name: Rebirth b368 one-byte Robolectric same-origin recheck
 on:
   push:
-    branches: [validate/rebirth-b368-chromium-narrow-npm-fix]
+    branches: [validate/rebirth-b368-robo-after-window-range]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-narrow-npm-fix' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-robo-after-window-range' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
-      - name: Run two existing Chromium checks with loopback-only fixtures
+      - name: Verify time, source and one byte without writing a cache
         shell: bash
         run: |
-          set -eu -o pipefail
+          set -euo pipefail
           umask 077
           set +x
-          stage=SOURCE
-          trap 'rc=$?; if (( rc )); then printf "B368_CHROMIUM_STOP=%s:%d\n" "$stage" "$rc"; fi' EXIT
-          p=$(mktemp -d "$RUNNER_TEMP/b368-chromium-XXXXXXXX")
+          now_epoch=$(/usr/bin/date -u +%s)
+          [[ "$now_epoch" =~ ^[1-9][0-9]{9}$ ]]
+          if (( now_epoch < 1796126809 )); then
+            echo B368_ROBO_RANGE_COOLDOWN=HOLD
+            exit 1
+          fi
+          echo B368_ROBO_RANGE_COOLDOWN=ELAPSED
+          stage=SOURCE_AND_WORKER
+          trap 'rc=$?; if (( rc )); then printf "B368_ROBO_RANGE_STOP=%s:%d\n" "$stage" "$rc"; fi' EXIT
+          p=$(mktemp -d "$RUNNER_TEMP/b368-robo-range-XXXXXXXX")
+          mkdir "$p/home"
           c=382f42032b1ef4e3aacc996b4ecf8c844158643b
           t=887ce301ebe075dd25f6c99a8928ef4ae3dae57e
-          mkdir "$p/home" "$p/tmp" "$p/npm" "$p/browsers"
-          out="$p/private.log"
           env -i PATH=/usr/bin:/bin HOME="$p/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 bash -euc '
-            git init -q --template= "$1/src"
-            git -C "$1/src" fetch --quiet --no-tags --depth 1 https://github.com/133563825as-ai/DSHA-god.git "$2"
-            git -C "$1/src" -c core.hooksPath=/dev/null checkout --detach --quiet FETCH_HEAD
-            test "$(git -C "$1/src" rev-parse HEAD)" = "$2"
-            test "$(git -C "$1/src" rev-parse HEAD^{tree})" = "$3"
-            test -z "$(git -C "$1/src" status --porcelain=v1 --untracked-files=all)"
-            test -z "$(git -C "$1/src" remote)"
-          ' pull "$p" "$c" "$t" >"$out" 2>&1
-          printf 'B368_CHROMIUM_SOURCE=%s:%s\n' "$c" "$t"
-          stage=NODE
-          env -i PATH=/usr/bin:/bin HOME="$p/home" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
-          [[ $(sha256sum "$p/node.tar.xz" | cut -d' ' -f1) == 14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647 ]]
-          tar -xJf "$p/node.tar.xz" -C "$p" >>"$out" 2>&1
-          nodebin="$p/node-v24.19.0-linux-x64/bin"
-          stage=PLAYWRIGHT
-          cp -- "$p/src/tools/ci-browser/package.json" "$p/src/tools/ci-browser/package-lock.json" "$p/npm/"
-          [[ $(sha256sum "$p/npm/package.json" | cut -d' ' -f1) == d3ffea863eca55fe064f4791be840f7990491f75328fc5ea8d2c010c2f2d9976 ]]
-          [[ $(sha256sum "$p/npm/package-lock.json" | cut -d' ' -f1) == 95f099e845267e98054d8895fcb3bf46eb4c022893b8e8531106a64cca6d35bc ]]
-          cd "$p/npm"
-          : > "$p/home/user.npmrc"; : > "$p/home/global.npmrc"
-          env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" npm_config_userconfig="$p/home/user.npmrc" npm_config_globalconfig="$p/home/global.npmrc" npm_config_cache="$p/npm-cache" npm_config_fetch_retries=0 npm_config_update_notifier=false PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --ignore-scripts --no-audit --no-fund >>"$out" 2>&1 || {
-            rc=$?; if grep -Fq 'double-loading config' "$out"; then echo B368_CHROMIUM_REASON=NPM_CONFIG_COLLISION; fi
-            if grep -Eq 'E429|HTTP 429' "$out"; then echo B368_CHROMIUM_REASON=NPM_HTTP_429; fi
-            exit "$rc"
-          }
-          stage=CHROMIUM_BINARY
-          env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" PLAYWRIGHT_BROWSERS_PATH="$p/browsers" PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=45000 /usr/bin/timeout 180 "$nodebin/node" "$p/npm/node_modules/playwright/cli.js" install chromium --only-shell >>"$out" 2>&1
-          shell="$p/browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
-          [[ -x "$shell" && -f "$p/npm/node_modules/playwright-core/browsers.json" ]]
-          env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB - "$p/npm/node_modules" >>"$out" 2>&1 <<'PY'
-          import json,sys
+            p=$1; c=$2; t=$3; worker=$4
+            origin=https://github.com/133563825as-ai/DSHA-god.git
+            git init -q --template= "$p/src"
+            git -C "$p/src" remote add origin "$origin"
+            git -C "$p/src" fetch --quiet --no-tags --depth 1 --filter=blob:none origin "$c"
+            test "$(git -C "$p/src" rev-parse FETCH_HEAD FETCH_HEAD^{tree})" = "$(printf "%s\n%s" "$c" "$t")"
+            git -C "$p/src" show FETCH_HEAD:tools/robolectric-sdk.lock.json > "$p/robolectric-sdk.lock.json"
+            git init -q --template= "$p/worker"
+            git -C "$p/worker" remote add origin "$origin"
+            git -C "$p/worker" fetch --quiet --no-tags --depth 1 --filter=blob:none origin "$worker"
+            test "$(git -C "$p/worker" rev-parse FETCH_HEAD)" = "$worker"
+            for file in robo_after_window_probe.py robo_supply_once.py; do
+              git -C "$p/worker" show "FETCH_HEAD:$file" > "$p/$file"
+            done
+          ' git-material "$p" "$c" "$t" "$GITHUB_SHA" >"$p/private.log" 2>&1
+          printf 'B368_ROBO_RANGE_SOURCE=%s:%s\n' "$c" "$t"
+          [[ $(sha256sum "$p/robolectric-sdk.lock.json" | cut -d' ' -f1) == 9e7380ed24ecccce360943f2b877008a1777b7734cc3361621f4e41645d6ef39 ]]
+          [[ $(sha256sum "$p/robo_after_window_probe.py" | cut -d' ' -f1) == ec4a6c70cb6980cc495d12e552d03c386bbe22cf50ee76ee2b7de6984eab98e8 ]]
+          [[ $(sha256sum "$p/robo_supply_once.py" | cut -d' ' -f1) == 1f5c3debd4f13441f9c4a8471d57932178fcabfea32efc31925a5dbceeb27df7 ]]
+          stage=SAME_ORIGIN_RANGE
+          rc=0
+          env -i PATH=/usr/bin:/bin HOME="$p/home" GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_OS="$RUNNER_OS" \
+            /usr/bin/timeout 25 /usr/bin/python3 -sB "$p/robo_after_window_probe.py" "$p/robolectric-sdk.lock.json" >"$p/projection.json" 2>>"$p/private.log" || rc=$?
+          if [[ -s "$p/projection.json" ]]; then
+            python3 -IB - "$p/projection.json" <<'PY'
+          from datetime import datetime, timezone
+          import json, re, sys
           from pathlib import Path
-          root=Path(sys.argv[1]); read=lambda path:json.loads(path.read_bytes())
-          assert all(read(root/n/'package.json')['version']=='1.64.1' for n in ('playwright','playwright-core'))
-          a=[x for x in read(root/'playwright-core/browsers.json')['browsers'] if x['name']=='chromium-headless-shell']
-          assert len(a)==1 and (a[0]['revision'],a[0]['browserVersion'])==('1248','156.0.8078.4')
+          p=Path(sys.argv[1]); assert p.stat().st_size <= 1024
+          d=json.loads(p.read_bytes()); assert d.keys()=={'state','requestAttempted','httpStatus','retryAfter','probeStartedUtc','verifiedArtifacts','cacheProduced','dispatchAuthorized'}
+          assert d['verifiedArtifacts']==0 and d['cacheProduced'] is d['dispatchAuthorized'] is False
+          assert d['state'] in {'HOLD','RUNNER_REQUIRED','LOCK_REFUSED','LOCK_DRIFT','LOCK_TARGET_MISMATCH','BAD_CLOCK','RANGE_PRESENT','RANGE_RESPONSE_REFUSED','RANGE_BYTE_REFUSED','HTTP_STOP','TRANSPORT_OR_RESPONSE_STOP'}
+          attempted=d['state'] in {'RANGE_PRESENT','RANGE_RESPONSE_REFUSED','RANGE_BYTE_REFUSED','HTTP_STOP','TRANSPORT_OR_RESPONSE_STOP'}
+          assert d['requestAttempted'] is attempted
+          status=d['httpStatus']; wait=d['retryAfter']; start=d['probeStartedUtc']
+          assert status is None or (attempted and type(status) is int and 100<=status<=599)
+          assert (wait is not None)==(d['state']=='HTTP_STOP' and status in {429,503})
+          assert wait is None or (isinstance(wait,str) and (wait in {'missing','invalid','over_7d'} or (re.fullmatch('[0-9]{1,6}',wait) and int(wait)<=604800)))
+          assert (start is not None) is attempted
+          if attempted:
+              dt=datetime.fromisoformat(start); assert dt.utcoffset()==timezone.utc.utcoffset(dt) and int(dt.timestamp())>=1796126809
+          if d['state'] in {'RANGE_PRESENT','RANGE_BYTE_REFUSED'}: assert status==206
+          print('B368_ROBO_RANGE_RECEIPT='+json.dumps(d,separators=(',',':')))
           PY
-          printf 'B368_CHROMIUM_TOOL=1.64.1:1248:156.0.8078.4:%s\n' "$(sha256sum "$shell" | cut -d' ' -f1)"
-          uid=$(id -u); gid=$(id -g)
-          stage=CHECKS
-          sudo -n /usr/bin/unshare -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
-            p=$1; nodebin=$2; uid=$3; gid=$4
-            /usr/sbin/ip link set lo up
-            test "$(/usr/sbin/ip -o link | wc -l)" = 1
-            test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
-            cd "$p/src"
-            exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 DSHA_PLAYWRIGHT="$p/npm/node_modules/playwright" PLAYWRIGHT_BROWSERS_PATH="$p/browsers" DSHA_BROWSER=chromium /bin/bash -ec '\''
-              p=$1
-              test "$(id -u)" -ne 0
-              grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/self/status
-              printf "B368_CHROMIUM_NETWORK=LOOPBACK_ONLY\n"
-              for mode in reading safe-area; do
-                case "$mode" in reading) script=tools/test-reading-position-browser.mjs; limit=300;; safe-area) script=tools/test-native-safe-area.mjs; limit=120;; esac
-                rc=0
-                /usr/bin/timeout "$limit" node "$script" >"$p/$mode.log" 2>&1 || rc=$?
-                printf "B368_CHROMIUM_CASE=%s:%d:%s\n" "$mode" "$rc" "$(sha256sum "$p/$mode.log" | cut -d" " -f1)"
-                if ((rc)); then
-                  if grep -Eq "error while loading shared libraries|Host system is missing dependencies" "$p/$mode.log"; then echo B368_CHROMIUM_REASON=OS_LIBRARIES; fi
-                  if grep -Eq "Executable doesn.t exist" "$p/$mode.log"; then echo B368_CHROMIUM_REASON=BINARY_PATH; fi
-                  if grep -Eq "AssertionError|ERR_ASSERTION" "$p/$mode.log"; then echo B368_CHROMIUM_REASON=ASSERTION; fi
-                  exit "$rc"
-                fi
-              done
-              grep -Eq "^PASS_NATIVE_SAFE_AREA:" "$p/safe-area.log"
-              /usr/bin/python3 -IB - "$p/reading.log" <<"PY"
-          import json,sys
-          from pathlib import Path
-          d=json.loads(Path(sys.argv[1]).read_text()); assert d["status"]=="PASS" and d["engine"]=="156.0.8078.4" and d["checks"]>0
-          assert d["sourceSha256"]=="268c48702fc790e249b3a82feee0a096c8fdc5e8380d5552f17f31befe6e4403"
-          print("B368_CHROMIUM_READING_CHECKS="+str(d["checks"]))
-          PY
-            '\'' check "$p"
-          ' isolate "$p" "$nodebin" "$uid" "$gid" 2>>"$out"
-          stage=RESEAL
-          [[ -z $(git -C "$p/src" status --porcelain=v1 --untracked-files=all) ]]
-          printf 'B368_CHROMIUM_NARROW=PASS\nB368_FORMAL_ADMISSION=false\n'
+          fi
+          (( rc == 0 )) || exit "$rc"
+          grep -Fq '"state": "RANGE_PRESENT"' "$p/projection.json"
+          printf 'B368_ROBO_RANGE_ONLY=true\n'
