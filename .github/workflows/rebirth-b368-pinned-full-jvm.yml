@@ -1,18 +1,18 @@
-name: Rebirth b368 unfiltered offline Debug JVM
+name: Rebirth b368 mirror inventory comparison only
 on:
   push:
-    branches: [validate/rebirth-b368-full-jvm-mirror-projected]
+    branches: [validate/rebirth-b368-mirror-supply-compare-once]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-full-jvm-mirror-projected' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-mirror-supply-compare-once' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Execute the original unfiltered JVM contract offline
+      - name: Compare same-job mirror inventories offline
         shell: bash
         run: |
           set -euo pipefail
@@ -332,79 +332,4 @@ jobs:
           [[ ! -e "$p/receiver/app/build" ]]
           stage=MIRROR_SUPPLY_COMPARE
           env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/check_b368_mirror_supply.py" "$p" 2>>"$out"
-          stage=ROBO_SUPPLY
-          echo B368_ROBO_SUPPLY_POLICY=SINGLE_ATTEMPT
-          robo_rc=0
-          env -i HOME="$p/home" TMPDIR="$p/tmp" PATH=/usr/bin:/bin LC_ALL=C.UTF-8 \
-            /usr/bin/timeout 900 /usr/bin/python3 -sB "$p/robo_supply_once.py" "$p/receiver" "$p/robo" >"$p/robo-supply.log" 2>&1 || robo_rc=$?
-          env -i PATH=/usr/bin:/bin /usr/bin/python3 -sB "$p/robo_supply_receipt.py" "$p/receiver" "$p/robo" "$p/robo-supply.log" "$robo_rc" 2>>"$out"
-          (( robo_rc == 0 )) || exit "$robo_rc"
-          stage=RUST_SUPPLY
-          mkdir "$p/components" "$p/rust-prefix" "$p/cargo" "$p/native"
-          rust_dl() {
-            local url=$1 dest=$2 cap=$3 pin=$4
-            env -i PATH=/usr/bin:/bin HOME="$p/home" curl --disable -fsS --proto '=https' --max-time 240 --max-filesize "$cap" --output "$dest" "$url" >>"$out" 2>&1
-            [[ $(sha256sum "$dest" | cut -d' ' -f1) == "$pin" ]]
-          }
-          rust_dl https://static.rust-lang.org/dist/2026-11-12/rustc-1.100.0-x86_64-unknown-linux-gnu.tar.xz "$p/components/rustc-1.100.0-x86_64-unknown-linux-gnu.tar.xz" 300000000 f1d0b1dec81dab6f523cd098507763487b0d4bd7fd2c87582f154128719be03b
-          rust_dl https://static.rust-lang.org/dist/2026-11-12/cargo-1.100.0-x86_64-unknown-linux-gnu.tar.xz "$p/components/cargo-1.100.0-x86_64-unknown-linux-gnu.tar.xz" 300000000 7e29ce07d7c6e92d1826870575ba27d57fff6cb3e754aa57d99099cb88fab35d
-          rust_dl https://static.rust-lang.org/dist/2026-11-12/rust-std-1.100.0-x86_64-unknown-linux-gnu.tar.xz "$p/components/rust-std-1.100.0-x86_64-unknown-linux-gnu.tar.xz" 300000000 4591b6486594ded52ecd6135db95bf9355bbd3ca7a380888b141528bbcf9a5d4
-          stage=X64_PUBLIC_SUPPLY
-          mkdir "$p/x64"
-          rc=0
-          env -i PATH=/usr/bin:/bin HOME="$p/home" /usr/bin/python3 -IB "$p/online_b368_inputs.py" acquire-x64 "$p" >>"$out" 2>&1 || rc=$?
-          if [[ -f "$p/x64/npm-status" ]]; then
-            grep -Ex 'B368_NPM_(OK|HTTP_(302|403|404|429|500|502|503|504|OTHER)|TRANSPORT|TIMEOUT|RESPONSE_OR_SRI|LOCAL_OR_FORMAT)=[0-9]{1,3}' "$p/x64/npm-status" | sed 's/^B368_NPM_/B368_X64_NPM_/'
-          fi
-          ((rc == 0)) || exit "$rc"
-          stage=X64_OFFLINE_VERIFY
-          available=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
-          [[ "$available" -ge 7168 && $(df -PB1 "$p" | awk 'NR==2 {print $4}') -gt $((30*1024*1024*1024)) ]]
-          sudo -n /usr/bin/unshare -n /bin/bash -ec '
-            uid=$1; gid=$2; p=$3
-            /usr/sbin/ip link set lo up
-            test "$(/usr/sbin/ip -o link | wc -l)" = 1
-            test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
-            exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
-              PATH="$p/node-v24.19.0-linux-x64/bin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_ALLOW_PROTOCOL=file \
-              PYTHONNOUSERSITE=1 npm_config_userconfig="$p/home/user.npmrc" npm_config_globalconfig="$p/home/global.npmrc" \
-              npm_config_offline=true npm_config_update_notifier=false npm_config_ignore_scripts=true \
-              /usr/bin/python3 -sB "$p/online_b368_jvm_x64_fixture.py" "$p"
-          ' verify "$uid" "$gid" "$p" >"$p/jvm-x64.summary" 2>>"$out"
-          grep -Ex 'B368_JVM_X64_FIXTURE=(raw|managed):682:[a-f0-9]{64}' "$p/jvm-x64.summary"
-          stage=OFFLINE_FULL_JVM
-          rc=0
-          sudo -n /usr/bin/unshare -nm --propagation private /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
-            p=$1; j=$2; g=$3; uid=$4; gid=$5; c=$6; t=$7; shift 7
-            /usr/sbin/ip link set lo up
-            test "$(/usr/sbin/ip -o link | wc -l)" = 1
-            test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
-            for dir in ro sdk robo; do
-              x="$p/$dir"
-              test "$(realpath -e "$x")" = "$x"
-              mount --bind "$x" "$x"
-               mount -o remount,bind,ro,nosuid,nodev "$x"
-             done
-             prepared="$p/receiver/app/build/test-runtimes"
-             test "$(realpath -e "$prepared")" = "$prepared"
-             mount --bind "$prepared" "$prepared"
-             mount -o remount,bind,ro,nosuid,nodev "$prepared"
-            export PATH="$p/rust-prefix/bin:$p/node-v24.19.0-linux-x64/bin:$j/bin:/usr/bin:/bin"
-            export JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8
-            export DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/consumer-home" GRADLE_RO_DEP_CACHE="$p/ro"
-            export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
-            export CARGO_HOME="$p/cargo" CARGO_NET_OFFLINE=true
-            export GITHUB_RUN_ID="$1" GITHUB_RUN_ATTEMPT="$2" GITHUB_REPOSITORY=133563825as-ai/DSHA-god
-            export GITHUB_WORKFLOW="$3" GITHUB_WORKFLOW_REF="$4" GITHUB_WORKFLOW_SHA="$5" RUNNER_NAME="$6" RUNNER_OS="$7" RUNNER_ARCH="$8" RUNNER_ENVIRONMENT="$9"
-            shift 9
-            exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs -- /usr/bin/python3 -sB "$p/online_b368_full_jvm.py" "$p" "$g" "$c" "$t" "$@"
-          ' full "$p" "$j" "$g" "$uid" "$gid" "$c" "$t" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_WORKFLOW" "$GITHUB_WORKFLOW_REF" "$GITHUB_WORKFLOW_SHA" "$RUNNER_NAME" "$RUNNER_OS" "$RUNNER_ARCH" "$RUNNER_ENVIRONMENT" "${opts[@]}" 2>>"$out" || rc=$?
-          if (( rc )); then
-            if [[ -s "$p/compile.log" ]]; then
-              reason full-jvm "$p/compile.log"
-              env -i PATH=/usr/bin:/bin /usr/bin/python3 -sB "$p/online_b368_jvm_failure_readback.py" "$p" 2>>"$out" || echo B368_JVM_XML_INSPECTION=REFUSED
-            fi
-            exit "$rc"
-          fi
-          printf 'B368_FORMAL_ADMISSION=false\n'
+          echo B368_COMPARE_ONLY=PASS
