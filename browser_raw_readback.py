@@ -5,8 +5,9 @@ import re
 import sys
 
 CASES = {
-    'tools/test-artifact-file-actions.mjs': 'artifact-file-actions',
-    'tools/file-transfer/test-client-browser.mjs': 'file-transfer-client',
+    'tools/test-sidebar-layout-recovery.mjs': 'sidebar-layout',
+    'tools/test-mobile-refresh.mjs': 'mobile-refresh',
+    'tools/test-mobile-viewport-capsule.mjs': 'mobile-viewport',
 }
 RAW = '8757b481e9a399967d5f5681f4c102202a3902554804184d275a55fbd1bed41d'
 
