@@ -85,7 +85,7 @@ jobs:
           stage=WORKER_PINS
           [[ $(sha256sum "$p/kotlin_guard_failure.py" | cut -d' ' -f1) = 188d2df842b0135ac1336c77dc66c337b6592979f5f82ee4a87391ba634c1a60 ]]
           [[ $(sha256sum "$p/online_b368_compile_guard.init.gradle" | cut -d' ' -f1) = 30bddc695b6be69e4964fc1b2ef5ec90fa1c23ba5516a69e06ad13cd2eae5b2d ]]
-          [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = db8ee0765cee1f445bed4f0bdc32a466398a2bf8f98701fe47261e3b833d931c ]]
+          [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = da7274b1c536f41851f37da9d8604b5ede3e4053deccd23fe4b506b07cd5cb8a ]]
           [[ $(sha256sum "$p/PatchGradleTransport.java" | cut -d' ' -f1) = 24fc21265f625139e04f443823a5b657fdcd61e4af2c939e0915b341893efc8d ]]
           [[ $(sha256sum "$p/prepare_transport.py" | cut -d' ' -f1) = e307221b896c92c3c12b6de28e79046811f83e96b905f90769602c5aa0dd8b99 ]]
           [[ $(sha256sum "$p/online_b368_jvm_supply.init.gradle" | cut -d' ' -f1) = 79999bb2889f6b2edc504bd954347271232b60c755f0ecaac4e1ded98feb2d82 ]]

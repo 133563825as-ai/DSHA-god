@@ -44,7 +44,7 @@ public final class B368WireGuard extends HttpRequestExecutor {
         }
     }
 
-    private static String originalOrigin(HttpContext context, String target) {
+    static String originalOrigin(HttpContext context, String target) {
         Object value = context.getAttribute(HttpCoreContext.HTTP_TARGET_HOST);
         if (!(value instanceof HttpHost host) || !target.matches("/[A-Za-z0-9_.+~%/\\-]{1,1000}") ||
             target.contains("/../") || target.endsWith("/..") || target.contains("%")) return null;
@@ -56,7 +56,7 @@ public final class B368WireGuard extends HttpRequestExecutor {
         return switch (host.getHostName()) {
             case "maven-central.storage-download.googleapis.com" -> target.startsWith("/maven2/") ? "CENTRAL_MIRROR" : null;
             case "storage-download.googleapis.com" -> target.startsWith("/maven-central/maven2/") &&
-                target.equals(context.getAttribute("b368.mirror.allowed.path")) ? "CENTRAL_MIRROR" : null;
+                target.equals(context.removeAttribute("b368.mirror.allowed.path")) ? "CENTRAL_MIRROR" : null;
             case "dl.google.com" -> target.startsWith("/dl/android/maven2/") ? "GOOGLE" : null;
             case "plugins.gradle.org" -> target.startsWith("/m2/") ? "PLUGIN_PORTAL" : null;
             case "jitpack.io" -> "JITPACK";
@@ -69,10 +69,11 @@ public final class B368WireGuard extends HttpRequestExecutor {
         if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) return false;
         Object value = context.getAttribute(HttpCoreContext.HTTP_TARGET_HOST);
         if (!(value instanceof HttpHost host) || !host.getHostName().equals("maven-central.storage-download.googleapis.com") ||
-            context.getAttribute("b368.mirror.allowed.path") != null || locations.length != 1) return false;
+            context.getAttribute("b368.mirror.redirect.used") != null || locations.length != 1) return false;
         String location = locations[0].getValue();
         String expectedPath = "/maven-central" + target;
         if (!URI.create("https://storage-download.googleapis.com" + expectedPath).toASCIIString().equals(location)) return false;
+        context.setAttribute("b368.mirror.redirect.used", Boolean.TRUE);
         context.setAttribute("b368.mirror.allowed.path", expectedPath);
         return true;
     }
