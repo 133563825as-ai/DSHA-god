@@ -40,6 +40,7 @@ final class B368RepositoryContract {
     }
 }
 
+println 'B368_KOTLIN_BOUNDARY=INIT_ENTER'
 final String task = ':app:probeB368MirrorKotlin'
 def need = { boolean ok, String why -> if (!ok) throw new GradleException('B368_ACTUAL_ORIGIN_REFUSED:' + why) }
 def sha = { File f ->

@@ -7,7 +7,7 @@ GUARDS = frozenset({'BOUND_MODE', 'INVOCATION', 'SOURCE_PINS', 'PROJECT_REPOSITO
     'MIRROR_REPOSITORIES', 'MIRROR_IDENTITY', 'PLUGIN_REPOSITORIES', 'MIRROR_BUILD_SOURCE',
     'BUILDSCRIPT_REPOSITORIES', 'IDENTITY', 'KOTLIN_ACTUAL_TASK', 'KOTLIN_CONFIGURATION',
     'KOTLIN_ARTIFACTS', 'KOTLIN_REPOSITORY', 'KOTLIN_TOOL_IDENTITY', 'TASK_GRAPH'})
-MILESTONES = ('SETTINGS_OK', 'PROJECTS_EVALUATED_ENTER', 'ROOT_BUILDSCRIPT_OK', 'TASK_GRAPH_OK', 'ARTIFACTS_OK')
+MILESTONES = ('INIT_ENTER', 'SETTINGS_OK', 'PROJECTS_EVALUATED_ENTER', 'ROOT_BUILDSCRIPT_OK', 'TASK_GRAPH_OK', 'ARTIFACTS_OK')
 CAUSES = {
     'org.gradle.api.internal.artifacts.ivyservice.TypedResolveException':'RESOLUTION',
     'org.gradle.internal.resolve.ModuleVersionNotFoundException':'MODULE_NOT_FOUND',
@@ -17,6 +17,12 @@ CAUSES = {
     'groovy.lang.MissingMethodException':'GROOVY_METHOD',
     'javax.net.ssl.SSLHandshakeException':'TLS_HANDSHAKE',
     'java.net.UnknownHostException':'DNS',
+    'java.net.SocketTimeoutException':'SOCKET_TIMEOUT',
+    'org.apache.http.conn.ConnectTimeoutException':'CONNECT_TIMEOUT',
+    'java.util.concurrent.TimeoutException':'EXECUTION_TIMEOUT',
+    'org.codehaus.groovy.control.MultipleCompilationErrorsException':'SCRIPT_COMPILE',
+    'java.lang.NoClassDefFoundError':'CLASS_LOADING',
+    'java.lang.ClassNotFoundException':'CLASS_LOADING',
 }
 CAUSE_LINE = re.compile(r'^\s*(?:Caused by: )?([A-Za-z_$][\w.$]*)(?::|\s*$)')
 
@@ -52,6 +58,8 @@ def markers(raw):
         if match and (kind := CAUSES.get(match[1])) is not None and kind not in kinds:
             kinds.append(kind)
     out.extend('B368_KOTLIN_LOCAL_CAUSE='+kind for kind in kinds[:4])
+    if not reached and re.search(r'(?m)^> Could not compile initialization script\b', text):
+        out.append('B368_KOTLIN_LOCAL_STOP=INIT_COMPILE_TEXT')
     # A private stderr marker alone is not an authenticated response receipt.
     if 'B368_NET_STOP=RECEIPT_IO' in lines:
         out.append('B368_KOTLIN_LOCAL_TRANSPORT=RECEIPT_IO')
