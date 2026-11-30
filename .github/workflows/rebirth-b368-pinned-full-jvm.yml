@@ -289,7 +289,6 @@ jobs:
               assert hashlib.sha256(path.read_bytes()).hexdigest()==pin
           PY
           echo B368_FULL_JVM_DEBUG_LEAF=PASS
-          echo B368_FULL_JVM_CLASSPATH_LOCK=PASS
           stage=DEBUG_CLASSPATH_OFFLINE
           mkdir "$p/probe-home"
           [[ -d "$p/producer-home/caches/modules-2" && ! -d "$p/receiver/app/build" ]]
@@ -335,6 +334,7 @@ jobs:
               print(f'B368_VERIFIED_CLASSPATH={n}:{len(rows)}:{h}')
           PY
           echo B368_FULL_JVM_DEBUG_OFFLINE=PASS
+          echo B368_FULL_JVM_CLASSPATH_LOCK=PASS
           stage=ROBO_SUPPLY
           echo B368_ROBO_SUPPLY_POLICY=SINGLE_ATTEMPT
           robo_rc=0
