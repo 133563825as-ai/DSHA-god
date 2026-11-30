@@ -55,7 +55,9 @@ def rows_checked(rows, pins, label):
         require(type(row['bytes']) is int and row['bytes'] > 0, label+':ROW_BYTES')
         require(row['sha256'] in pins.get((row['gav'], row['file']), set()), label+':ROW_LOCK')
     identity = [(r['gav'], r['file'], r['sha256']) for r in rows]
-    require(sorted(set(identity)) == identity, label+':ROW_ORDER')
+    # Preserve the producer's order: the historical SHA pins and same-job comparison both bind it.
+    # Groovy's list-key sort is not Python's lexicographic tuple order.
+    require(len(set(identity)) == len(identity), label+':ROW_DUPLICATE')
 
 
 def compare(root, pins, debug=DEBUG, kotlin=KOTLIN):
