@@ -1,6 +1,7 @@
 package org.gradle.internal.resource.transport.http;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -21,7 +22,7 @@ import org.apache.http.protocol.HttpRequestExecutor;
 /** Disposable Gradle 9.3.1 transport guard; leaves TLS and repository declarations intact. */
 public final class B368WireGuard extends HttpRequestExecutor {
     public static void configure(HttpClientBuilder builder) {
-        builder.disableAutomaticRetries().disableRedirectHandling().setRequestExecutor(new B368WireGuard());
+        builder.disableAutomaticRetries().setRequestExecutor(new B368WireGuard());
     }
 
     public static String retryAfter(Header[] headers) {
@@ -53,13 +54,27 @@ public final class B368WireGuard extends HttpRequestExecutor {
         }
         if (!host.getSchemeName().equals("https") || (host.getPort() != -1 && host.getPort() != 443)) return null;
         return switch (host.getHostName()) {
-            case "repo.maven.apache.org" -> target.startsWith("/maven2/") ? "CENTRAL" : null;
+            case "maven-central.storage-download.googleapis.com" -> target.startsWith("/maven2/") ? "CENTRAL_MIRROR" : null;
+            case "storage-download.googleapis.com" -> target.startsWith("/maven-central/maven2/") &&
+                target.equals(context.getAttribute("b368.mirror.allowed.path")) ? "CENTRAL_MIRROR" : null;
             case "dl.google.com" -> target.startsWith("/dl/android/maven2/") ? "GOOGLE" : null;
             case "plugins.gradle.org" -> target.startsWith("/m2/") ? "PLUGIN_PORTAL" : null;
             case "jitpack.io" -> "JITPACK";
             case "maven.mozilla.org" -> target.startsWith("/maven2/") ? "MOZILLA" : null;
             default -> null;
         };
+    }
+
+    static boolean allowedMirrorRedirect(HttpContext context, String target, int status, Header[] locations) {
+        if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) return false;
+        Object value = context.getAttribute(HttpCoreContext.HTTP_TARGET_HOST);
+        if (!(value instanceof HttpHost host) || !host.getHostName().equals("maven-central.storage-download.googleapis.com") ||
+            context.getAttribute("b368.mirror.allowed.path") != null || locations.length != 1) return false;
+        String location = locations[0].getValue();
+        String expectedPath = "/maven-central" + target;
+        if (!URI.create("https://storage-download.googleapis.com" + expectedPath).toASCIIString().equals(location)) return false;
+        context.setAttribute("b368.mirror.allowed.path", expectedPath);
+        return true;
     }
 
     private static void halt(int code, String marker) {
@@ -94,6 +109,9 @@ public final class B368WireGuard extends HttpRequestExecutor {
             }
             int status = response.getStatusLine().getStatusCode();
             boolean redirect = status >= 300 && status < 400 && status != 304;
+            if (redirect && allowedMirrorRedirect(context, request.getRequestLine().getUri(), status, response.getHeaders("Location"))) {
+                return response;
+            }
             if (status == 429 || redirect) {
                 String receipt = System.getProperty("b368.wire.guard.stop");
                 if (receipt != null) {
