@@ -67,20 +67,45 @@ FAIL_CLOSE = r''' } catch (originalWaitError) {
 '''.encode('utf8')
 SHAPE_KEYS = ('boot','overlay','bottom','composer','notice','noticeVisible','action','actionVisible')
 
+UNSET_ANCHOR = b"await rpc('settings/mutate',{ns:notice.ns,ops:[{op:'unset',path:['welcomeNoticeVersion']}],expectedRevision:after.revision});"
+ACK_HELPER = b''' const sampleNoticeAck = async () => {
+   try {
+     const id = randomUUID();
+     const response = await fetch(origin+'/api/settings/describe', {
+       method:'POST', headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/json'},
+       body:JSON.stringify({type:'client-request',rpcId:id,method:'settings/describe',payload:{args:{}}}),
+       redirect:'error', signal:AbortSignal.timeout(1000)
+     });
+     if (response.status !== 200) return 'UNAVAILABLE';
+     const envelope = await response.json();
+     if (envelope.rpcId !== id || envelope.result?.ok !== true) return 'UNAVAILABLE';
+     const item = envelope.result.value.namespaces.find(row => row.ns === 'ui-settings-general');
+     if (!item || !item.value || typeof item.value !== 'object' || Array.isArray(item.value)) return 'UNAVAILABLE';
+     if (!Object.hasOwn(item.value, 'welcomeNoticeVersion')) return 'MISSING';
+     return item.value.welcomeNoticeVersion === '2026-09-28.1' ? 'SAME' : 'DIFFERENT';
+   } catch (_) { return 'UNAVAILABLE'; }
+ };
+ console.log('DSHA_WEB_READY_ACK_AFTER_UNSET='+await sampleNoticeAck());
+'''
+ACK_AT_FAILURE = b"   console.log('DSHA_WEB_READY_ACK_AT_FAILURE='+await sampleNoticeAck());\n"
+
 
 def instrument(data):
     assert __debug__ and hashlib.sha256(data).hexdigest() == PIN
     lines = data.splitlines(keepends=True)
     for i, anchor in ANCHORS.items():
         assert lines[i-1].strip().startswith(anchor) and lines[i-1].endswith(b'\n')
-    assert lines[78].strip()==ANCHORS[79]
+    assert lines[78].strip()==ANCHORS[79] and lines[37].strip()==UNSET_ANCHOR
+    throw = b'   throw originalWaitError;\n'
+    assert FAIL_CLOSE.count(throw)==1
+    close = FAIL_CLOSE.replace(throw,ACK_AT_FAILURE+throw)
     out = b''.join(
-        FAIL_OPEN+line+FAIL_CLOSE+checkpoint(POINTS[i]) if i==79 else
-        line+checkpoint(POINTS[i]) if i in POINTS else line
+        FAIL_OPEN+line+close+checkpoint(POINTS[i]) if i==79 else
+        line+ACK_HELPER if i==38 else line+checkpoint(POINTS[i]) if i in POINTS else line
         for i,line in enumerate(lines,1))
-    wrapped = FAIL_OPEN+lines[78]+FAIL_CLOSE
-    assert out.count(wrapped)==1
-    original = out.replace(wrapped,lines[78])
+    wrapped = FAIL_OPEN+lines[78]+close
+    assert out.count(wrapped)==1 and out.count(ACK_HELPER)==1
+    original = out.replace(wrapped,lines[78]).replace(ACK_HELPER,b'')
     for mark in POINTS.values():
         marker = checkpoint(mark)
         assert original.count(marker) == 1
@@ -117,6 +142,22 @@ def failure_shape(log, last):
     assert not row['noticeVisible'] or row['notice']
     assert not row['actionVisible'] or row['action']
     return row['error']+':'+''.join('1' if row[k] else '0' for k in SHAPE_KEYS)
+
+
+def ack_markers(log, last, shape):
+    allowed = {b'SAME', b'DIFFERENT', b'MISSING', b'UNAVAILABLE'}
+    prefix = b'DSHA_WEB_READY_ACK_'
+    seen = [row[len(prefix):] for row in log.splitlines() if row.startswith(prefix)]
+    values = {}
+    for row in seen:
+        key, sep, value = row.partition(b'=')
+        assert sep and key in {b'AFTER_UNSET', b'AT_FAILURE'} and key not in values and value in allowed
+        values[key] = value
+    if last!='NONE':
+        assert b'AFTER_UNSET' in values
+    if b'AT_FAILURE' in values:
+        assert list(values)==[b'AFTER_UNSET', b'AT_FAILURE'] and last=='NAVIGATED' and shape is not None
+    return ['B368_WEB_READY_ACK_'+key.decode('ascii')+'='+value.decode('ascii') for key,value in values.items()]
 
 
 def main():
