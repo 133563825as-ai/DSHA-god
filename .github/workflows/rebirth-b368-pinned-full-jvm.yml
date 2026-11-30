@@ -1,20 +1,21 @@
 name: Rebirth b368 one-time original repository classpath verification
 on:
   push:
-    branches: [validate/rebirth-b368-classpath-supply-once]
+    branches: [validate/rebirth-b368-classpath-supply-linux]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-classpath-supply-once' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-classpath-supply-linux' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Verify only the four original Debug classpaths
         shell: bash
         run: |
+          set -euo pipefail
           umask 077
           set +x
           p=$(mktemp -d "$RUNNER_TEMP/b368-restore-XXXXXXXX")
