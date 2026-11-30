@@ -1,18 +1,18 @@
 name: Rebirth b368 isolated Chromium React checks B
 on:
   push:
-    branches: [validate/rebirth-b368-chromium-react-b]
+    branches: [validate/rebirth-b368-chromium-react-b-sealed-report]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-react-b' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-react-b-sealed-report' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Run four frozen Chromium checks with verified React reference
+      - name: Run four frozen Chromium checks with private native route report
         shell: bash
         run: |
           set -euo pipefail
