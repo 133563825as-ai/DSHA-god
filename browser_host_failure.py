@@ -21,13 +21,16 @@ SITES = {
 }
 
 
-def locate(data, case, script_url):
+def locate(data, case, script):
     file, sites = SITES[case]
-    assert script_url.endswith('/' + file)
-    # Use the first frame in this exact frozen file; ignore excerpts, other files and messages.
-    frame = re.compile(rb'^\s+at (?:[^\r\n]*? \()?'+re.escape(script_url.encode('ascii'))+rb':([1-9][0-9]{0,3}):[1-9][0-9]{0,3}\)?\s*$')
+    assert script.is_absolute() and script.name == file
+    # Native ESM and Playwright may render the same exact path differently.
+    path = rb'(?:' + rb'|'.join(re.escape(p.encode('utf8')) for p in (script.as_uri(), script.as_posix())) + rb')'
+    point = path + rb':([1-9][0-9]{0,3}):[1-9][0-9]{0,3}'
+    bare = re.compile(rb'[ \t]+at (?:async )?' + point + rb'[ \t]*')
+    wrapped = re.compile(rb'[ \t]+at [^()\r\n]{1,160} \(' + point + rb'\)[ \t]*')
     for line in data.splitlines():
-        found = frame.fullmatch(line)
+        found = bare.fullmatch(line) or wrapped.fullmatch(line)
         if found:
             number = int(found[1])
             return next((phase for first, last, phase in sites if first <= number <= last), 'UNMAPPED_FRAME')
@@ -43,4 +46,4 @@ def receipt(repo, output, case, expected_sha):
     with log.open('rb') as stream:
         data = stream.read(2**20 + 1)
     assert len(data) <= 2**20 and hashlib.sha256(data).hexdigest() == expected_sha
-    return f'B368_BROWSER_HOST_SITE={case}:{locate(data, case, script.as_uri())}'
+    return f'B368_BROWSER_HOST_SITE={case}:{locate(data, case, script)}'
