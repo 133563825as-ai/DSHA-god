@@ -196,6 +196,17 @@ jobs:
             mount -o remount,bind,ro,nosuid,nodev "$react"
             as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
             printf "B368_REACT_REFERENCE=18.3.1:2:OFFLINE_VERIFIED\n"
+            report="$p/receiver/artifacts/pr172/mobile/native-route-chromium.json"
+            private="$p/native-route-chromium.json"
+            test -f "$report"
+            test "$(realpath -e "$report")" = "$report"
+            test ! -e "$private"
+            test ! -L "$private"
+            read -r original _ < <(sha256sum -- "$report")
+            test "$original" = 24ab511705e0a7e8d9ab8a983b61127bc763212c4c8ba4a4bfccda2ec9ee245a
+            as_runner /usr/bin/install -m 0600 -- "$report" "$private"
+            mount --bind "$private" "$report"
+            test "$report" -ef "$private"
             rc=0
             as_runner /usr/bin/python3 -sB tools/run-host-tests.py --stage runtime \
               --node "$nodebin/node" --raw "$raw" --playwright "$p/npm/node_modules/playwright" \
@@ -205,6 +216,15 @@ jobs:
             as_runner /usr/bin/python3 -IB "$p/browser_raw_readback.py" "$p/browser-report" "$raw" "$rc"
             as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
             printf "B368_REACT_RESEAL=PASS\n"
+            umount -- "$report"
+            read -r restored _ < <(sha256sum -- "$report")
+            test "$restored" = "$original"
+            if test "$report" -ef "$private"; then exit 1; fi
+            if (( rc == 0 )); then
+              read -r generated _ < <(sha256sum -- "$private")
+              test "$generated" != "$original"
+              printf "B368_NATIVE_ROUTE_REPORT=PRIVATE_AND_GIT_BLOB_INTACT\n"
+            fi
             exit "$rc"
           ' isolated "$p" "$nodebin" "$uid" "$gid" 2>>"$out"
           stage=RESEAL
