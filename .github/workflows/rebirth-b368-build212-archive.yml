@@ -1,18 +1,18 @@
-name: Rebirth b368 isolated Chromium React checks B
+name: Rebirth b368 isolated native host Chromium checks
 on:
   push:
-    branches: [validate/rebirth-b368-chromium-react-b-sealed-report]
+    branches: [validate/rebirth-b368-chromium-native-host]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-react-b-sealed-report' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-native-host' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Run four frozen Chromium checks with private native route report
+      - name: Run four frozen Chromium native host checks with sealed inputs
         shell: bash
         run: |
           set -euo pipefail
@@ -75,7 +75,7 @@ jobs:
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4cf14ffd0d773246b8f6f96d280477606610828ede9a6c893ee95f931420d98f ]]
           [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
-          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = 5ab0833240573797d0cd2984a34d9db805888635ce9006149ba46e9b1db80f30 ]]
+          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = d86c889c8c91d7b5989c3a89f726ba630be11bf9e265369c928656b98a90a041 ]]
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
@@ -196,35 +196,15 @@ jobs:
             mount -o remount,bind,ro,nosuid,nodev "$react"
             as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
             printf "B368_REACT_REFERENCE=18.3.1:2:OFFLINE_VERIFIED\n"
-            report="$p/receiver/artifacts/pr172/mobile/native-route-chromium.json"
-            private="$p/native-route-chromium.json"
-            test -f "$report"
-            test "$(realpath -e "$report")" = "$report"
-            test ! -e "$private"
-            test ! -L "$private"
-            read -r original _ < <(sha256sum -- "$report")
-            test "$original" = 24ab511705e0a7e8d9ab8a983b61127bc763212c4c8ba4a4bfccda2ec9ee245a
-            as_runner /usr/bin/install -m 0600 -- "$report" "$private"
-            mount --bind "$private" "$report"
-            test "$report" -ef "$private"
             rc=0
             as_runner /usr/bin/python3 -sB tools/run-host-tests.py --stage runtime \
               --node "$nodebin/node" --raw "$raw" --playwright "$p/npm/node_modules/playwright" \
               --browsers-path "$p/browsers" --browser-engine chromium --output "$p/browser-report" \
-              --only test-mobile-file-delivery.mjs --only test-mobile-native-route.mjs --only test-native-ime.mjs --only test-deepseek-native-oauth.mjs >"$p/browser-runner.log" 2>&1 || rc=$?
+              --only test-host-browser.mjs --only test-web-ready-host.mjs --only test-welcome-notice-recovery-host.mjs --only test-plugin-management-probe.mjs >"$p/browser-runner.log" 2>&1 || rc=$?
             printf "B368_BROWSER_RAW_RUNNER_EXIT=%d\n" "$rc"
             as_runner /usr/bin/python3 -IB "$p/browser_raw_readback.py" "$p/browser-report" "$raw" "$rc"
             as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
             printf "B368_REACT_RESEAL=PASS\n"
-            umount -- "$report"
-            read -r restored _ < <(sha256sum -- "$report")
-            test "$restored" = "$original"
-            if test "$report" -ef "$private"; then exit 1; fi
-            if (( rc == 0 )); then
-              read -r generated _ < <(sha256sum -- "$private")
-              test "$generated" != "$original"
-              printf "B368_NATIVE_ROUTE_REPORT=PRIVATE_AND_GIT_BLOB_INTACT\n"
-            fi
             exit "$rc"
           ' isolated "$p" "$nodebin" "$uid" "$gid" 2>>"$out"
           stage=RESEAL

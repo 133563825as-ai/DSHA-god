@@ -6,10 +6,10 @@ import re
 import sys
 
 CASES = {
-    'tools/test-mobile-file-delivery.mjs': 'mobile-file-delivery',
-    'tools/test-mobile-native-route.mjs': 'mobile-native-route',
-    'tools/test-native-ime.mjs': 'native-ime',
-    'tools/test-deepseek-native-oauth.mjs': 'native-oauth',
+    'tools/file-transfer/test-host-browser.mjs': 'file-transfer-host',
+    'tools/test-web-ready-host.mjs': 'web-ready-host',
+    'tools/test-welcome-notice-recovery-host.mjs': 'welcome-notice-recovery-host',
+    'tools/test-plugin-management-probe.mjs': 'plugin-management-probe',
 }
 RAW = '8757b481e9a399967d5f5681f4c102202a3902554804184d275a55fbd1bed41d'
 
