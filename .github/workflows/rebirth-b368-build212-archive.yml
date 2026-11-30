@@ -1,15 +1,18 @@
-name: Rebirth b368 historical runtime archive verification
+name: Rebirth b368 isolated Chromium runtime file checks
 on:
   push:
-    branches: [validate/rebirth-b368-build212-postcheck]
+    branches: [validate/rebirth-b368-chromium-raw-files]
 permissions: {}
+concurrency:
+  group: b368-classpath-supply-once
+  cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-build212-postcheck' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-raw-files' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Run the unchanged build212 archive patch-chain test
+      - name: Run two frozen Chromium file checks with a fresh sealed x64 fixture
         shell: bash
         run: |
           set -euo pipefail
@@ -65,16 +68,14 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-             git -C "$1/worker" show FETCH_HEAD:online_b368_x64_verify.py > "$1/online_b368_x64_verify.py"
-             for f in online_b368_supply_previous_archive.py online_b368_previous_archive_check.py; do git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"; done
+              for f in browser_raw_readback.py online_b368_jvm_x64_fixture.py; do git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"; done
              git -C "$1/worker" show FETCH_HEAD:baseline-runtime-descriptor.json > "$1/baseline-runtime-descriptor.json"
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
           [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4cf14ffd0d773246b8f6f96d280477606610828ede9a6c893ee95f931420d98f ]]
-          [[ $(sha256sum "$p/online_b368_previous_archive_check.py" | cut -d' ' -f1) = 7cf23534a912a299099a92bfc503e43a2a7113ca2c87529e6eb44e4a4fb2896c ]]
-          [[ $(sha256sum "$p/online_b368_supply_previous_archive.py" | cut -d' ' -f1) = b4d9ec41d4cec01862885ab5b9f2fe9b8613f95c78cb242110b222e6a4fcfd6a ]]
-          [[ $(sha256sum "$p/online_b368_x64_verify.py" | cut -d' ' -f1) = 05469965775391d3ab173e33ce4d55dd21e80e6fc52dc613e7a34f186d595f31 ]]
+          [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
+          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = c91b85f014ea9a7e6f607f27f26c0e8cff7fa11df6b86852db3f0d9af1d1945a ]]
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
@@ -125,27 +126,65 @@ jobs:
             grep -Ex 'B368_NPM_(OK|HTTP_(302|403|404|429|500|502|503|504|OTHER)|TRANSPORT|TIMEOUT|RESPONSE_OR_SRI|LOCAL_OR_FORMAT)=[0-9]{1,3}' "$p/x64/npm-status" | sed 's/^B368_NPM_/B368_X64_NPM_/'
           fi
           ((rc == 0)) || exit "$rc"
-          stage=HISTORY_PUBLIC_ARCHIVE
-          env -i PATH=/usr/bin:/bin HOME="$p/home" /usr/bin/timeout 450 /usr/bin/python3 -IB "$p/online_b368_supply_previous_archive.py" "$p/build212-runtime.bin" 2>>"$out"
-          stage=HISTORY_JDK
-          j="$p/jdk-17.0.21+9"
-          env -i PATH=/usr/bin:/bin HOME="$p/home" curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-redirs 4 --max-filesize 193594705 --max-time 220 --output "$p/jdk.tgz" 'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21%2B9/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21_9.tar.gz' >>"$out" 2>&1
-          [[ $(stat -c %s "$p/jdk.tgz") = 193594705 && $(sha256sum "$p/jdk.tgz" | cut -d' ' -f1) = 8b9b611d917e3dfd8419d3566b5949226f69b052fed7e109c1368add1dfe8711 ]]
-          tar -xzf "$p/jdk.tgz" -C "$p" >>"$out" 2>&1
-          [[ -x "$j/bin/java" && -x "$j/bin/javac" ]]
-          stage=X64_OFFLINE_VERIFY
-          available=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
-          [[ "$available" -ge 7168 && $(df -PB1 "$p" | awk 'NR==2 {print $4}') -gt $((30*1024*1024*1024)) ]]
-          sudo -n /usr/bin/unshare -n /bin/bash -ec '
-            uid=$1; gid=$2; p=$3
+          nodebin="$p/node-v24.19.0-linux-x64/bin"
+          mkdir "$p/npm" "$p/browsers"
+          stage=PLAYWRIGHT
+          cp -- "$p/receiver/tools/ci-browser/package.json" "$p/receiver/tools/ci-browser/package-lock.json" "$p/npm/"
+          [[ $(sha256sum "$p/npm/package.json" | cut -d' ' -f1) == d3ffea863eca55fe064f4791be840f7990491f75328fc5ea8d2c010c2f2d9976 ]]
+          [[ $(sha256sum "$p/npm/package-lock.json" | cut -d' ' -f1) == 95f099e845267e98054d8895fcb3bf46eb4c022893b8e8531106a64cca6d35bc ]]
+          cd "$p/npm"
+          : > "$p/home/user.npmrc"; : > "$p/home/global.npmrc"
+          env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" npm_config_userconfig="$p/home/user.npmrc" npm_config_globalconfig="$p/home/global.npmrc" npm_config_cache="$p/npm-cache" npm_config_fetch_retries=0 npm_config_update_notifier=false PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --ignore-scripts --no-audit --no-fund >>"$out" 2>&1 || {
+            rc=$?; if grep -Fq 'double-loading config' "$out"; then echo B368_CHROMIUM_REASON=NPM_CONFIG_COLLISION; fi
+            if grep -Eq 'E429|HTTP 429' "$out"; then echo B368_CHROMIUM_REASON=NPM_HTTP_429; fi
+            exit "$rc"
+          }
+          stage=CHROMIUM_BINARY
+          env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" PLAYWRIGHT_BROWSERS_PATH="$p/browsers" PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=45000 /usr/bin/timeout 180 "$nodebin/node" "$p/npm/node_modules/playwright/cli.js" install chromium --only-shell >>"$out" 2>&1
+          shell="$p/browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+          [[ -x "$shell" && -f "$p/npm/node_modules/playwright-core/browsers.json" ]]
+          env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB - "$p/npm/node_modules" >>"$out" 2>&1 <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1]); read=lambda path:json.loads(path.read_bytes())
+          assert all(read(root/n/'package.json')['version']=='1.64.1' for n in ('playwright','playwright-core'))
+          a=[x for x in read(root/'playwright-core/browsers.json')['browsers'] if x['name']=='chromium-headless-shell']
+          assert len(a)==1 and (a[0]['revision'],a[0]['browserVersion'])==('1248','156.0.8078.4')
+          PY
+          printf 'B368_CHROMIUM_TOOL=1.64.1:1248:156.0.8078.4:%s\n' "$(sha256sum "$shell" | cut -d' ' -f1)"
+          [[ $(sha256sum "$shell" | cut -d' ' -f1) = 4fa61f0ba0b4f89b7bec242c32ca16d3bccf69dbfef0651924a9ba8fede5f9d6 ]]
+          stage=BROWSER_RAW_OFFLINE
+          sudo -n /usr/bin/unshare -nm --propagation private /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
+            p=$1; nodebin=$2; uid=$3; gid=$4
             /usr/sbin/ip link set lo up
             test "$(/usr/sbin/ip -o link | wc -l)" = 1
             test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
-            exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
-              PATH="$p/node-v24.19.0-linux-x64/bin:$p/jdk-17.0.21+9/bin:/usr/bin:/bin" JAVA_HOME="$p/jdk-17.0.21+9" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_ALLOW_PROTOCOL=file \
-              PYTHONNOUSERSITE=1 npm_config_userconfig="$p/home/user.npmrc" npm_config_globalconfig="$p/home/global.npmrc" \
-              npm_config_offline=true npm_config_update_notifier=false npm_config_ignore_scripts=true \
-              /usr/bin/python3 -sB "$p/online_b368_x64_verify.py" "$p"
-          ' verify "$uid" "$gid" "$p" 2>>"$out"
-          printf 'B368_X64=PASS\nB368_FORMAL_ADMISSION=false\n'
+            printf "B368_BROWSER_RAW_NETWORK=LOOPBACK_ONLY\n"
+            as_runner() {
+              /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
+                PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
+                GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 \
+                npm_config_userconfig="$p/home/user.npmrc" npm_config_globalconfig="$p/home/global.npmrc" \
+                npm_config_offline=true npm_config_update_notifier=false npm_config_ignore_scripts=true "$@"
+            }
+            as_runner /usr/bin/python3 -sB "$p/online_b368_jvm_x64_fixture.py" "$p"
+            store="$p/receiver/app/build/test-runtimes"
+            test "$(realpath -e "$store")" = "$store"
+            mount --bind "$store" "$store"
+            mount -o remount,bind,ro,nosuid,nodev "$store"
+            raw=$(/usr/bin/jq -er .raw "$store/current.json")
+            test "$(realpath -e "$raw")" = "$raw"
+            case "$raw" in "$store/"*) ;; *) exit 1;; esac
+            cd "$p/receiver"
+            rc=0
+            as_runner /usr/bin/python3 -sB tools/run-host-tests.py --stage runtime \
+              --node "$nodebin/node" --raw "$raw" --playwright "$p/npm/node_modules/playwright" \
+              --browsers-path "$p/browsers" --browser-engine chromium --output "$p/browser-report" \
+              --only test-artifact-file-actions.mjs --only test-client-browser.mjs >"$p/browser-runner.log" 2>&1 || rc=$?
+            printf "B368_BROWSER_RAW_RUNNER_EXIT=%d\n" "$rc"
+            as_runner /usr/bin/python3 -IB "$p/browser_raw_readback.py" "$p/browser-report" "$raw" "$rc"
+            exit "$rc"
+          ' isolated "$p" "$nodebin" "$uid" "$gid" 2>>"$out"
+          stage=RESEAL
+          [[ -z $(git -C "$p/receiver" status --porcelain=v1 --untracked-files=all) ]]
+          printf 'B368_BROWSER_RAW_NARROW=PASS\nB368_FORMAL_ADMISSION=false\n'
