@@ -1,156 +1,42 @@
-name: Rebirth b368 mirror Kotlin tool classpaths
+name: Rebirth b368 offline repository contract fixture
 on:
   push:
-    branches: [validate/rebirth-b368-kotlin-six-repos]
+    branches: [validate/rebirth-b368-repository-contract-fixture]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
-  restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-kotlin-six-repos' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+  verify:
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-repository-contract-fixture' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 12
     steps:
-      - name: Compare two mirror Kotlin tool classpaths online and offline
+      - name: Exercise the locked Gradle repository contract without dependencies
         shell: bash
         run: |
           set -euo pipefail
-          # Server-requested same-origin cooldown; stop before any supply activity.
-          cooldown_epoch=1795983186
-          now_epoch=$(/usr/bin/date -u +%s)
-          [[ "$now_epoch" =~ ^[1-9][0-9]{9}$ ]]
-          if (( now_epoch < cooldown_epoch )); then
-            echo B368_ROBO_COOLDOWN=HOLD
-            exit 1
-          fi
-          echo B368_ROBO_COOLDOWN=ELAPSED
           umask 077
           set +x
-          p=$(mktemp -d "$RUNNER_TEMP/b368-restore-XXXXXXXX")
-          c=382f42032b1ef4e3aacc996b4ecf8c844158643b
-          t=887ce301ebe075dd25f6c99a8928ef4ae3dae57e
-          hash=2c8dc3fa494a5faf6f65cafa966b47d234a3331c30396198005cedfccca82cad
-          url=https://github.com/SunsetRNE/DSHA-Sunset-mod/releases/download/fixed-inputs-20261113/dsha-a-su-fixed-inputs-20261113-build364.zip
-          stage=SOURCE
+          stage=BOOT
+          trap 'rc=$?; if (( rc != 0 )); then printf "B368_FIXTURE_STOP=%s:%d\n" "$stage" "$rc"; fi' EXIT
+          p=$(mktemp -d "$RUNNER_TEMP/b368-fixture-XXXXXXXX")
           out="$p/private.log"
-          trap 'rc=$?; if (( rc != 0 )); then printf "B368_RESTORE_FAILED_STAGE=%s\nB368_RESTORE_EXIT=%s\n" "$stage" "$rc"; fi' EXIT
-          [[ $(df -PB1 "$p" | awk 'NR==2 {print $4}') -gt $((30*1024*1024*1024)) ]]
-          env -i PATH=/usr/bin:/bin HOME="$p" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
-            bash -euc '
-              git init -q --template= "$1/src"
-              git -C "$1/src" -c core.hooksPath=/dev/null fetch --quiet --no-tags --depth 1 https://github.com/133563825as-ai/DSHA-god.git "$2"
-              git -C "$1/src" -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
-              test "$(git -C "$1/src" rev-parse HEAD)" = "$2"
-              test "$(git -C "$1/src" rev-parse HEAD^{tree})" = "$3"
-              test -z "$(git -C "$1/src" status --porcelain=v1 --untracked-files=all)"
-              test -z "$(git -C "$1/src" remote)"
-            ' verify "$p" "$c" "$t" >"$out" 2>&1
-          printf 'B368_CLASS_SOURCE_COMMIT=%s\nB368_CLASS_SOURCE_TREE=%s\n' "$c" "$t"
-          stage=DOWNLOAD
-          env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --location \
-            --proto '=https' --proto-redir '=https' --max-redirs 4 --max-filesize 716787167 --max-time 360 \
-            --output "$p/fixed.zip" "$url" >>"$out" 2>&1
-          stage=PIN
-          [[ $(stat -c %s "$p/fixed.zip") = 716787167 ]]
-          [[ $(sha256sum "$p/fixed.zip" | cut -d' ' -f1) = "$hash" ]]
-          stage=SET
-          env -i PATH=/usr/bin:/bin HOME="$p" python3 -IB - "$p/fixed.zip" "$p/src" "$hash" "$url" >>"$out" 2>&1 <<'PY'
-          import json, pathlib, sys, zipfile
-          archive, source, pin, url = sys.argv[1:]
-          lock = json.loads((pathlib.Path(source) / 'ci/sunset-inputs.lock.json').read_bytes())
-          assert (lock['url'], lock['sha256'], lock['bytes'], lock['format']) == (url, pin, 716787167, 'bundle')
-          with zipfile.ZipFile(archive) as z:
-              names = z.namelist()
-              assert len(names) == len(set(names)) == 12
-              assert not any(name.lower().endswith(('.apk', '.aab', '.apks')) for name in names)
-          PY
-          stage=ORIGINAL_RESTORE
-          cd "$p/src"
-          env -i PATH=/usr/bin:/bin HOME="$p" LC_ALL=C.UTF-8 /usr/bin/python3 -sB tools/ci-assets.py \
-            --archive "$p/fixed.zip" --sha256 "$hash" >>"$out" 2>&1
-          grep -Fxq 'PASS locked CI asset inputs; source builders must verify their own recipe metadata' "$out"
           stage=WORKER
           env -i PATH=/usr/bin:/bin HOME="$p" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 bash -euc '
-            git init -q --template= "$1/worker"
-            git -C "$1/worker" fetch --quiet --no-tags --depth 1 https://github.com/133563825as-ai/DSHA-god.git "$2"
-            test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
-            git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
-            git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-            for f in online_b368_compile_guard.init.gradle online_b368_compile_diagnostics.py baseline-runtime-descriptor.json online_b368_jvm_supply.init.gradle online_b368_full_jvm_diagnostics.py B368WireGuard.java PatchGradleTransport.java prepare_transport.py robo_supply_once.py robo_supply_receipt.py online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_full_jvm.py online_b368_jvm_failure_readback.py online_b368_jvm_x64_fixture.py kotlin_guard_failure.py; do
-              git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"
+            git init -q --template= "$1/git"
+            git -C "$1/git" fetch --quiet --no-tags --depth 1 https://github.com/133563825as-ai/DSHA-god.git "$2"
+            test "$(git -C "$1/git" rev-parse FETCH_HEAD)" = "$2"
+            for name in online_b368_compile_supply.init.gradle prepare_repository_contract_fixture.py; do
+              git -C "$1/git" cat-file blob "FETCH_HEAD:$name" >"$1/$name"
             done
-          ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
-          [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
-          stage=WORKER_PINS
-          [[ $(sha256sum "$p/kotlin_guard_failure.py" | cut -d' ' -f1) = 929c0b1fb50adb1d7d7432f47b5da119e7df980fe6e943986fc9e06e71bea432 ]]
-          [[ $(sha256sum "$p/online_b368_compile_guard.init.gradle" | cut -d' ' -f1) = 30bddc695b6be69e4964fc1b2ef5ec90fa1c23ba5516a69e06ad13cd2eae5b2d ]]
-          [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = da7274b1c536f41851f37da9d8604b5ede3e4053deccd23fe4b506b07cd5cb8a ]]
-          [[ $(sha256sum "$p/PatchGradleTransport.java" | cut -d' ' -f1) = 24fc21265f625139e04f443823a5b657fdcd61e4af2c939e0915b341893efc8d ]]
-          [[ $(sha256sum "$p/prepare_transport.py" | cut -d' ' -f1) = e307221b896c92c3c12b6de28e79046811f83e96b905f90769602c5aa0dd8b99 ]]
-          [[ $(sha256sum "$p/online_b368_jvm_supply.init.gradle" | cut -d' ' -f1) = 79999bb2889f6b2edc504bd954347271232b60c755f0ecaac4e1ded98feb2d82 ]]
-          [[ $(sha256sum "$p/online_b368_full_jvm_diagnostics.py" | cut -d' ' -f1) = 6868c4ec17d164677391776908f5e4983db8dc354dbc041c42ec28146f2ff673 ]]
-          [[ $(sha256sum "$p/online_b368_compile_diagnostics.py" | cut -d' ' -f1) = bd788a12957539919825b55fb60021202f3284f7ad0907f2d9d857f0a2dcaff0 ]]
-          [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4ecfcdc51667a2a8d7048f45de6c3895fa03a3531a6bd77ebc8e3ac90ba5c5f4 ]]
-          [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
-          [[ $(sha256sum "$p/robo_supply_once.py" | cut -d' ' -f1) = 1f5c3debd4f13441f9c4a8471d57932178fcabfea32efc31925a5dbceeb27df7 ]]
-          [[ $(sha256sum "$p/robo_supply_receipt.py" | cut -d' ' -f1) = e86d7b7c2e3ae7733b21579cf3cee9985ff4939a42bd236927f012dcbd8ba71c ]]
+          ' pull "$p" "$GITHUB_SHA" >>"$out" 2>&1
           [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = 09f0cc320bec5eed4052dddee3e4ecd7dbaf856b4851d8cb9b2b215e74274424 ]]
-          [[ $(sha256sum "$p/online_b368_compile_monitor.py" | cut -d' ' -f1) = f17b38bbd26b3d7ff72a5e72a9d5a49abf5d85f43428672682a2ff3bcd84d18b ]]
-          [[ $(sha256sum "$p/online_b368_full_jvm.py" | cut -d' ' -f1) = b2ea2bf1ebbfba930935790a53bad84420d7703c82c570604fce805ed4dd7687 ]]
-          [[ $(sha256sum "$p/online_b368_jvm_failure_readback.py" | cut -d' ' -f1) = b9186070635991f078ae3975295e61aadc48d57490729f867d556a34375ecc0c ]]
-          [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
-          stage=NODE
-          env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
-            --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
-          [[ $(sha256sum "$p/node.tar.xz" | cut -d' ' -f1) = 14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647 ]]
-          tar -xJf "$p/node.tar.xz" -C "$p" >>"$out" 2>&1
-          stage=NPM_SUPPLY
-          npm_rc=0
-          env -i PATH=/usr/bin:/bin HOME="$p" /usr/bin/python3 -IB "$p/online_b368_inputs.py" acquire "$p" >"$p/npm.private.log" 2>&1 || npm_rc=$?
-          grep -Ex 'B368_NPM_RETRY_AFTER=([0-9]{1,6}|missing|invalid|over_7d)' "$p/npm.private.log" || true
-          if [[ -f "$p/npm-status" ]]; then
-            grep -Ex 'B368_NPM_(OK|HTTP_(302|403|404|429|500|502|503|504|OTHER)|TRANSPORT|TIMEOUT|RESPONSE_OR_SRI|LOCAL_OR_FORMAT)=[0-9]{1,3}' "$p/npm-status"
-          fi
-          (( npm_rc == 0 )) || exit "$npm_rc"
-          stage=ISOLATION
-          mkdir "$p/home" "$p/tmp"
-          : > "$p/home/user.npmrc"; : > "$p/home/global.npmrc"
-          uid=$(id -u); gid=$(id -g)
-          test "$uid" -ne 0
-          sudo -n /usr/bin/unshare -n /bin/sh -ec '
-            /usr/sbin/ip link set lo up
-            test "$(/usr/sbin/ip -o link | wc -l)" = 1
-            test -z "$(/usr/sbin/ip route show)"
-            test -z "$(/usr/sbin/ip -6 route show default)"
-            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/true
-          ' check "$uid" "$gid" >>"$out" 2>&1
-          stage=OFFLINE_REBUILD_HANDOFF
-          sudo -n /usr/bin/unshare -n /bin/sh -ec '
-            /usr/sbin/ip link set lo up
-            test "$(/usr/sbin/ip -o link | wc -l)" = 1
-            test -z "$(/usr/sbin/ip route show)"
-            test -z "$(/usr/sbin/ip -6 route show default)"
-            p=$3
-            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs /usr/bin/env -i \
-              PATH="$p/node-v24.19.0-linux-x64/bin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_ALLOW_PROTOCOL=file \
-              PYTHONDONTWRITEBYTECODE=1 npm_config_userconfig="$p/home/user.npmrc" npm_config_globalconfig="$p/home/global.npmrc" \
-              npm_config_offline=true npm_config_update_notifier=false npm_config_ignore_scripts=true \
-              /usr/bin/python3 -IB "$p/online_b368_inputs.py" offline "$p"
-          ' offline "$uid" "$gid" "$p" >"$p/new-handoff.summary" 2>>"$out"
-          grep -Ex 'B368_FACADE_(HANDOFF_TAR|HANDOFF_MANIFEST|HANDOFF_DESCRIPTOR)=[a-f0-9]{64}|B368_FACADE_BASELINE_PROJECTION=PASS' "$p/new-handoff.summary"
-          printf 'B368_CURRENT_HANDOFF=14\n'
-          mkdir -p "$p/producer-home" "$p/consumer-home" "$p/sdk/platforms" "$p/sdk/build-tools" "$p/sdk-stage" "$p/ro"
-          grep -Fxq "B368_FACADE_HANDOFF_TAR=3a34fcc0d6532cb338cd85a1c4b683aec865d15be17ef57aaee2e28938fa47d1" "$p/new-handoff.summary"
-          grep -Fxq "B368_FACADE_HANDOFF_MANIFEST=47dbb82b3e5c11d4bc8b1a9516225d2413bc08c410096bf396cb74b26ba397a0" "$p/new-handoff.summary"
-          grep -Fxq "B368_FACADE_HANDOFF_DESCRIPTOR=d81d53a901eb819691ac729411b2f7f7bd8763a352b4d6caee0225defeacf6ea" "$p/new-handoff.summary"
-          grep -Fx B368_PINNED_MANIFEST_PROJECTION=PASS "$p/new-handoff.summary"
+          [[ $(sha256sum "$p/prepare_repository_contract_fixture.py" | cut -d' ' -f1) = b07a1911d55b64bb63d562cee02604a1bbd5ca23971e86aed82b566b0a01f791 ]]
           stage=TOOLCHAIN
           dl() {
-            local u=$1 f=$2 bytes=$3 pin=$4
-            env -i PATH=/usr/bin:/bin HOME="$p" curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-redirs 4 --max-time 220 --max-filesize "$bytes" --output "$f" "$u" >>"$out" 2>&1
-            [[ $(stat -c %s "$f") = "$bytes" && $(sha256sum "$f" | cut -d' ' -f1) = "$pin" ]]
+            env -i PATH=/usr/bin:/bin HOME="$p" curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-redirs 4 --max-time 220 --max-filesize "$3" --output "$2" "$1" >>"$out" 2>&1
+            [[ $(stat -c %s "$2") = "$3" && $(sha256sum "$2" | cut -d' ' -f1) = "$4" ]]
           }
           dl https://services.gradle.org/distributions/gradle-9.3.1-bin.zip "$p/g.zip" 137037885 b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06
           dl 'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21%2B9/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21_9.tar.gz' "$p/j.tgz" 193594705 8b9b611d917e3dfd8419d3566b5949226f69b052fed7e109c1368add1dfe8711
@@ -158,185 +44,37 @@ jobs:
           tar -xzf "$p/j.tgz" -C "$p" >>"$out" 2>&1
           j="$p/jdk-17.0.21+9"; g="$p/gradle-9.3.1/bin/gradle"
           [[ -x "$j/bin/java" && -x "$g" ]]
-          stage=SDK
-          dl https://dl.google.com/android/repository/platform-37.0_r02.zip "$p/platform.zip" 67281901 840b23e827f96e64aea4c89a1194aac3dc5f6bad37edb231c5c795d890330e8d
-          dl https://dl.google.com/android/repository/build-tools_r36_linux.zip "$p/build-tools.zip" 63737259 5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b
-          unzip -q "$p/platform.zip" -d "$p/sdk/platforms" >>"$out" 2>&1
-          unzip -q "$p/build-tools.zip" -d "$p/sdk-stage" >>"$out" 2>&1
-          [[ -d "$p/sdk-stage/android-16" && ! -L "$p/sdk-stage/android-16" && ! -e "$p/sdk/build-tools/36.0.0" ]]
-          [[ $(realpath -e "$p/sdk-stage/android-16") = "$p/sdk-stage/android-16" && $(realpath -e "$p/sdk/build-tools") = "$p/sdk/build-tools" ]]
-          mv -T "$p/sdk-stage/android-16" "$p/sdk/build-tools/36.0.0"
-          [[ -f "$p/sdk/platforms/android-37.0/android.jar" && -x "$p/sdk/build-tools/36.0.0/aapt2" ]]
-          stage=NDK
-          dl https://dl.google.com/android/repository/android-ndk-r26d-linux.zip "$p/ndk.zip" 668556491 eefeafe7ccf177de7cc57158da585e7af119bb7504a63604ad719e4b2a328b54
-          mkdir "$p/ndk-stage" "$p/sdk/ndk"
-          unzip -q "$p/ndk.zip" -d "$p/ndk-stage" >>"$out" 2>&1
-          [[ $(realpath -e "$p/ndk-stage/android-ndk-r26d") = "$p/ndk-stage/android-ndk-r26d" && $(realpath -e "$p/sdk/ndk") = "$p/sdk/ndk" && ! -e "$p/sdk/ndk/26.3.11579264" ]]
-          [[ $(sha256sum "$p/ndk-stage/android-ndk-r26d/source.properties" | cut -d' ' -f1) = c16df8635bca2590bb8c2bcc67aaef99f853c71f2d86ff4603189780c45a6e4e ]]
-          mv -T "$p/ndk-stage/android-ndk-r26d" "$p/sdk/ndk/26.3.11579264"
-          stage=SDK_REGISTRATION
-          sdk_image="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB - "$p/sdk" "$sdk_image" >>"$out" 2>&1 <<'PY'
-          from pathlib import Path
-          from xml.etree import ElementTree as E
-          import hashlib,sys
-          raw,ima=map(Path,sys.argv[1:]); assert ima.resolve()==ima and raw.resolve()==raw
-          def digest(p):
-              assert p.is_file() and p.resolve()==p
-              with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
-          matched=[]
-          for d,name,revision,checks in [('platforms/android-37.0','platforms;android-37.0',[2],('android.jar','core-for-system-modules.jar','source.properties')),('build-tools/36.0.0','build-tools;36.0.0',[36,0,0],('aapt2','aidl','source.properties'))]:
-              a,b=raw/d,ima/d
-              for f in checks:assert digest(a/f)==digest(b/f),f
-              f=b/'package.xml'; assert f.resolve()==f and 0<f.stat().st_size<65536
-              body=f.read_bytes(); node=E.fromstring(body).find('localPackage');assert node.attrib['path']==name
-              assert [int(x.text) for x in node.find('revision')]==revision
-              if d.startswith('platforms/'):
-                  attrs={x.tag:x.text for x in node.find('type-details')}
-                  assert attrs['api-level']=='37.0' and attrs['extension-level']=='22' and attrs['base-extension']=='true'
-              assert not (a/'package.xml').exists()
-              matched.append((a/'package.xml',body))
-          for n,b in matched:
-              with n.open('xb') as f:f.write(b)
-          PY
-          echo B368_SDK_REGISTERED_METADATA=HOSTED_PACKAGE_XML_WITH_MATCHING_TOOL_BYTES
-          stage=TRANSPORT_PREPARE
-          env -i PATH=/usr/bin:/bin HOME="$p/home" /usr/bin/python3 -IB "$p/prepare_transport.py" "$p/g.zip" "$j" "$p/guarded" >>"$out" 2>&1
-          gg="$p/guarded/gradle-9.3.1/bin/gradle"
-          stage=TRANSPORT_LAUNCHER_MODE
-          [[ -x "$gg" && ! -e "$p/net.stop" ]]
-          stage=TRANSPORT_OFFLINE_SMOKE
-          sudo -n /usr/bin/unshare -n /bin/bash -ec '
-            /usr/sbin/ip link set lo up
-            test "$({ /usr/sbin/ip -o link; } | wc -l)" = 1
-            test -z "$({ /usr/sbin/ip route show; })" && test -z "$({ /usr/sbin/ip -6 route show default; })"
-            p=$1; j=$2; gg=$3
-            exec /usr/bin/setpriv --reuid="$4" --regid="$5" --clear-groups --no-new-privs /usr/bin/env -i \
-              PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" HOME="$p/home" GRADLE_USER_HOME="$p/guard-smoke-home" "$gg" --offline --version
-          ' smoke "$p" "$j" "$gg" "$uid" "$gid" >>"$out" 2>&1
-          echo B368_TRANSPORT_OFFLINE_SMOKE=PASS
-          stage=COMPILER_SUPPLY
-          cd "$p/receiver"
-          opts=(--no-daemon --no-parallel --no-configuration-cache --no-build-cache --max-workers=1 --dependency-verification=strict --console=plain
-            '-Dorg.gradle.jvmargs=-Xmx2048m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8' -Pdsha.identity=rebirth -Pdsha.rebirthCandidate=true -Pdsha.unsignedPackage=true -Pdsha.rust.mode=off -Pandroid.builder.sdkDownload=false -Porg.gradle.java.installations.auto-download=false)
-          online=("${opts[@]}")
-          online[7]="-Dorg.gradle.jvmargs=-Xmx2048m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8 -Db368.wire.guard.stop=$p/net.stop"
-          reason() {
-            local m=$1 l=$2
-            if grep -Fq 'Dependency verification failed' "$l"; then printf 'B368_COMPILE_REASON=%s:DEPENDENCY_VERIFICATION\n' "$m"; fi
-            if grep -Fq 'available for offline mode' "$l"; then printf 'B368_COMPILE_REASON=%s:OFFLINE_CACHE_MISS\n' "$m"; fi
-            if grep -Eqi 'No matching variant|no compatible variant' "$l"; then printf 'B368_COMPILE_REASON=%s:VARIANT\n' "$m"; fi
-            if grep -Fq 'B368_ACTUAL_ORIGIN_REFUSED:' "$l"; then printf 'B368_COMPILE_REASON=%s:GUARD\n' "$m"; fi
-            if grep -Eq 'Could not resolve|Could not find|Could not get resource' "$l"; then printf 'B368_COMPILE_REASON=%s:RESOLVER\n' "$m"; fi
-            if grep -Eq 'NDK not configured|No version of NDK matched|Failed to find target' "$l"; then printf 'B368_COMPILE_REASON=%s:SDK_NDK\n' "$m"; fi
-            if grep -Fq 'B368_PRIVATE_EXACT_GRAPH=31' "$l"; then echo B368_COMPILE_GRAPH=31; fi
-            python3 -IB - "$m" "$l" <<'PY'
-          import re,sys
-          from pathlib import Path
-          phase,path=sys.argv[1:]; t=Path(path).read_text(errors='replace')
-          result={'GOOGLE':r"Could not (?:GET|HEAD|get resource)[^\n]+https://dl\.google\.com/",
-                  'CENTRAL':r"Could not (?:GET|HEAD|get resource)[^\n]+https://repo\.maven\.apache\.org/",
-                  'CENTRAL_MIRROR':r"Could not (?:GET|HEAD|get resource)[^\n]+https://(?:maven-central\.storage-download\.googleapis\.com/maven2/|storage-download\.googleapis\.com/maven-central/maven2/)",
-                  'HTTP_403':r'(?:status code|HTTP)[ :]+403\b','HTTP_429':r'(?:status code|HTTP)[ :]+429\b',
-                  'HTTP_5XX':r'(?:status code|HTTP)[ :]+5\d\d\b','TLS':r'(?i)PKIX|handshake|peer not authenticated',
-                  'TIMEOUT_TEXT':r'(?i)timed out|timeout'}
-          for k,v in result.items():
-              if re.search(v,t):print(f'B368_COMPILE_REASON={phase}:{k}')
-          PY
-            case "$m" in
-              jvm|debug-offline|full-jvm)
-                env -i PATH=/usr/bin:/bin /usr/bin/python3 -sB "$p/online_b368_full_jvm_diagnostics.py" "$l" "$p/receiver/gradle/verification-metadata.xml" 2>>"$out" || echo B368_JVM_FAILURE_DETAIL=REFUSED
-                ;;
-              *)
-                python3 -IB "$p/online_b368_compile_diagnostics.py" "$m" "$l" "$p/receiver/gradle/verification-metadata.xml" "$p/online_b368_compile_guard.init.gradle" 2>>"$out" || echo B368_COMPILE_DIAGNOSTICS=REFUSED
-                ;;
-            esac
-          }
-          emit_net_stop() {
-            if [[ -f "$p/net.stop" ]]; then
-              grep -Ex 'B368_NET_STOP=(429:([0-9]{1,6}|missing|invalid|over_7d):(CENTRAL_MIRROR|GOOGLE|PLUGIN_PORTAL|JITPACK|MOZILLA)|REDIRECT:3[0-9]{2}:(CENTRAL_MIRROR|GOOGLE|PLUGIN_PORTAL|JITPACK|MOZILLA)|HTTP:[1-5][0-9]{2}|ORIGIN|METHOD|TRANSPORT|RECEIPT_IO)' "$p/net.stop"
-              (( rc != 0 ))
-              if grep -Eq '^B368_NET_STOP=(429|REDIRECT):' "$p/net.stop"; then
-                env -i PATH=/usr/bin:/bin /usr/bin/python3 -sB "$p/online_b368_full_jvm_diagnostics.py" --stop-target "$p/net.stop.private-target" "$p/receiver/gradle/verification-metadata.xml" 2>>"$out" || echo B368_NET_LOCKED_TARGET=REFUSED
-              fi
-            fi
-          }
-          stage=MIRROR_CONFIG
-          /usr/bin/python3 -IB - "$p/receiver" 2>>"$out" <<'PY'
-          import hashlib,sys
-          from pathlib import Path
-          root=Path(sys.argv[1]); old=b'        mavenCentral()\n'
-          new=b"        maven { name = 'CentralMirrorB368'; url = uri('https://maven-central.storage-download.googleapis.com/maven2/') }\n"
-          pin=lambda data:hashlib.sha256(data).hexdigest()
-          for n,count,before,after in [
-              ('settings.gradle',2,'374e47e50d784456d86537a95716970de0e0c838e614ddf49c6e80064db1e56d','35a6be8a4b628b59354504168d9da6c86040123391965fd8a9823dbb1cdd3d02'),
-              ('build.gradle',1,'ac7b38b67f1516d6e19bac8da0353ce3dd58143982ef9783ab905202a5d9363d','432b0301169834de52e5995fdc5f712a964af7d2d2daac6f80f6f91eed678bf2')]:
-              p=root/n; original=p.read_bytes(); assert pin(original)==before and original.count(old)==count
-              updated=original.replace(old,new); assert pin(updated)==after
-              p.write_bytes(updated)
-          PY
-          echo B368_KOTLIN_REPOSITORY=CENTRAL_MIRROR
-          stage=GRADLE_TOOL_DEPENDENCIES
-          for m in kotlin; do
+          uid=$(id -u); gid=$(id -g)
+          for mode in MATCH WRAPPER_URI ORDER; do
+            stage="FIXTURE_$mode"
+            env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/prepare_repository_contract_fixture.py" "$p/online_b368_compile_supply.init.gradle" "$p/$mode" >>"$out" 2>&1
+            mkdir "$p/$mode/home" "$p/$mode/cache"
             rc=0
-            env -i PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_ORIGIN_MODE="$m" B368_ORIGIN_REPORT="$p/$m.supply.json" \
-              "$gg" "${online[@]}" --stacktrace -Dorg.gradle.internal.repository.max.tentatives=1 --project-cache-dir "$p/p-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368MirrorKotlin >"$p/$m.supply.log" 2>&1 || rc=$?
-            printf 'B368_COMPILE_SUPPLY=%s:%s\n' "$m" "$rc"
-            emit_net_stop
-            if (( rc )); then
-              env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/kotlin_guard_failure.py" "$p/$m.supply.log" 2>>"$out" || echo B368_KOTLIN_LOCAL_STOP=READ_REFUSED
-              reason "$m" "$p/$m.supply.log"; exit "$rc"
+            sudo -n /usr/bin/unshare -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
+              /usr/sbin/ip link set lo up
+              test "$(/usr/sbin/ip -o link show | wc -l)" = 1
+              test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
+              cd "$3"
+              printf "B368_REPO_FIXTURE_NET=ISOLATED\n"
+              exec /usr/bin/setpriv --reuid="$5" --regid="$6" --clear-groups --no-new-privs /usr/bin/env -i \
+                PATH="$2/bin:/usr/bin:/bin" JAVA_HOME="$2" HOME="$3/home" LC_ALL=C.UTF-8 GRADLE_USER_HOME="$3/home" \
+                /usr/bin/timeout 100 "$1" --offline --no-daemon --no-parallel --no-build-cache --no-configuration-cache \
+                --console=plain --stacktrace --max-workers=1 --project-cache-dir "$3/cache" \
+                -Dorg.gradle.jvmargs="-Xmx256m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
+                -I "$3/fixture.init.gradle" "-Pb368RepoFixture=$4" :checkRepositoryContractFixture
+            ' isolated "$g" "$j" "$p/$mode" "$mode" "$uid" "$gid" >"$p/$mode.log" 2>&1 || rc=$?
+            count() { grep -Fxc -- "$1" "$p/$mode.log" || true; }
+            ok=$(count 'B368_REPO_FIXTURE_CONTRACT=PASS'); no=$(count 'B368_REPO_FIXTURE_CONTRACT=REFUSED'); ran=$(count 'B368_REPO_FIXTURE_TASK=PASS')
+            net=$(count 'B368_REPO_FIXTURE_NET=ISOLATED')
+            echo "B368_FIXTURE_CASE=$mode:$rc:$net:$ok:$no:$ran"
+            if [[ "$mode" = MATCH ]]; then
+              if [[ "$rc:$net:$ok:$no:$ran" != 0:1:1:0:1 ]]; then
+                if grep -Eq '^> Could not compile initialization script|^.*MultipleCompilationErrorsException:' "$p/$mode.log"; then echo B368_FIXTURE_CATEGORY=INIT_COMPILE; fi
+                if grep -Eq '^Caused by: (java.lang.ClassNotFoundException|java.lang.NoClassDefFoundError):' "$p/$mode.log"; then echo B368_FIXTURE_CATEGORY=CLASS_LOADING; fi
+                exit 1
+              fi
+            else
+              [[ "$rc:$net:$ok:$no:$ran" = 1:1:0:1:0 ]]
             fi
           done
-          stage=KOTLIN_ONLINE_REPORT
-          [[ -s "$p/kotlin.supply.json" ]]
-          stage=KOTLIN_CACHE_EXPORT
-          mkdir "$p/probe-home"
-          [[ -d "$p/producer-home/caches/modules-2" && ! -d "$p/receiver/app/build" ]]
-          cp -a "$p/producer-home/caches/modules-2" "$p/ro/"
-          stage=KOTLIN_MIRROR_OFFLINE
-          sudo -n /usr/bin/unshare -nm --propagation private /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
-            p=$1; j=$2; g=$3; uid=$4; gid=$5; shift 5
-            /usr/sbin/ip link set lo up
-            test "$(/usr/sbin/ip -o link | wc -l)" = 1
-            test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
-            for dir in ro sdk; do
-              mount --bind "$p/$dir" "$p/$dir"
-              mount -o remount,bind,ro,nosuid,nodev "$p/$dir"
-            done
-            cd "$p/receiver"
-            exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
-              PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/probe-home" GRADLE_RO_DEP_CACHE="$p/ro" \
-              B368_ORIGIN_MODE=kotlin B368_ORIGIN_REPORT="$p/kotlin.offline.json" \
-              "$g" "$@" --offline --stacktrace --project-cache-dir "$p/probe-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368MirrorKotlin
-          ' offline "$p" "$j" "$g" "$uid" "$gid" "${opts[@]}" >"$p/kotlin.offline.log" 2>&1 || { rc=$?; env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/kotlin_guard_failure.py" "$p/kotlin.offline.log" 2>>"$out" || echo B368_KOTLIN_LOCAL_STOP=READ_REFUSED; reason debug-offline "$p/kotlin.offline.log"; exit "$rc"; }
-          stage=KOTLIN_OFFLINE_REPORT
-          [[ -s "$p/kotlin.offline.json" ]]
-          stage=KOTLIN_COMPARE
-          /usr/bin/python3 -IB - "$p/kotlin.supply.json" "$p/kotlin.offline.json" "$p/receiver/gradle/verification-metadata.xml" 2>>"$out" <<'PY'
-          import hashlib,json,sys
-          from pathlib import Path
-          from xml.etree import ElementTree as ET
-          online,offline=[json.loads(Path(v).read_bytes()) for v in sys.argv[1:3]]
-          assert online['offline'] is False and offline['offline'] is True and online['mode']==offline['mode']=='kotlin'
-          assert online['configurations']==offline['configurations']
-          names={'kotlinBuildToolsApiClasspath','kotlinCompilerClasspath'}
-          assert offline['configurations'].keys()==names
-          raw=Path(sys.argv[3]).read_bytes(); assert hashlib.sha256(raw).hexdigest()=='ecd1db829722c4c414e180e4839670e6fe905fb89d171bc53a1a4018d1a49d26'
-          allowed={}
-          for component in ET.fromstring(raw).findall('./{*}components/{*}component'):
-              gav=':'.join(component.get(k) for k in ('group','name','version'))
-              for a in component.findall('{*}artifact'):
-                  allowed[gav,a.get('name')]={x.get('value') for x in a.findall('{*}sha256')}
-          inventory=[]
-          for n in sorted(names):
-              rows=offline['configurations'][n]; assert 0<len(rows)<=128
-              assert all(r.keys()=={'gav','file','bytes','sha256','origin'} and type(r['bytes']) is int and r['bytes']>0 and r['sha256'] in allowed.get((r['gav'],r['file']),set()) for r in rows)
-              assert all(r['origin']=='CentralMirrorB368' for r in rows if r['gav'].startswith('org.jetbrains.kotlin:'))
-              digest=hashlib.sha256(json.dumps(rows,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-              inventory.append(f'B368_KOTLIN_INVENTORY={n}:{len(rows)}:{digest}')
-          print(*inventory,sep='\n')
-          PY
-          printf 'B368_KOTLIN_MIRROR_OFFLINE=PASS\nB368_FORMAL_ADMISSION=false\n'
+          echo B368_FIXTURE_COMPLETE=3
