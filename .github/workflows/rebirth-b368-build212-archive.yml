@@ -189,8 +189,8 @@ jobs:
             cd "$p/receiver"
             react="$p/receiver/app/build/browser-react-reference"
             test ! -e "$react"
-            mkdir "$react"
-            cp -- "$p/react-in/"*.tgz "$react/"
+            as_runner /usr/bin/mkdir -- "$react"
+            as_runner /usr/bin/cp -- "$p/react-in/react-18.3.1.tgz" "$p/react-in/react-dom-18.3.1.tgz" "$react/"
             as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py >>"$p/react.log" 2>&1
             mount --bind "$react" "$react"
             mount -o remount,bind,ro,nosuid,nodev "$react"
