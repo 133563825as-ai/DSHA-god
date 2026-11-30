@@ -22,14 +22,23 @@ AAPT_SHA = 'e7ae17af6e4093c771243e82d66462353de87befaac206bfb43e557ac1c34440'
 FIELDS = {'gav', 'file', 'bytes', 'sha256', 'origin'}
 
 
+class SupplyRefused(AssertionError):
+    pass
+
+
+def require(condition, code):
+    if not condition:
+        raise SupplyRefused(code)
+
+
 def pinned_lock(raw):
-    assert hashlib.sha256(raw).hexdigest() == LOCK
+    require(hashlib.sha256(raw).hexdigest() == LOCK, 'LOCK_SHA256')
     pins = {}
     for comp in ET.fromstring(raw).findall('./{*}components/{*}component'):
         gav = ':'.join(comp.get(x) for x in ('group', 'name', 'version'))
         for art in comp.findall('{*}artifact'):
             pair = gav, art.get('name')
-            assert pair not in pins
+            require(pair not in pins, 'LOCK_DUPLICATE_ARTIFACT')
             pins[pair] = {x.get('value') for x in art.findall('{*}sha256')}
     return pins
 
@@ -38,46 +47,49 @@ def digest(rows):
     return hashlib.sha256(json.dumps(rows, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
-def rows_checked(rows, pins):
-    assert isinstance(rows, list) and rows and len(rows) <= 128
+def rows_checked(rows, pins, label):
+    require(isinstance(rows, list) and rows and len(rows) <= 128, label+':ROW_COUNT')
     for row in rows:
-        assert row.keys() == FIELDS and row['origin'] in NAMES
-        assert type(row['bytes']) is int and row['bytes'] > 0
-        assert row['sha256'] in pins.get((row['gav'], row['file']), set())
+        require(isinstance(row, dict) and row.keys() == FIELDS, label+':ROW_FIELDS')
+        require(row['origin'] in NAMES, label+':ROW_ORIGIN')
+        require(type(row['bytes']) is int and row['bytes'] > 0, label+':ROW_BYTES')
+        require(row['sha256'] in pins.get((row['gav'], row['file']), set()), label+':ROW_LOCK')
     identity = [(r['gav'], r['file'], r['sha256']) for r in rows]
-    assert sorted(set(identity)) == identity
+    require(sorted(set(identity)) == identity, label+':ROW_ORDER')
 
 
 def compare(root, pins, debug=DEBUG, kotlin=KOTLIN):
     def load(name):
         p = root/name
-        assert 0 < p.stat().st_size < 2**20
+        require(p.is_file() and not p.is_symlink() and 0 < p.stat().st_size < 2**20, 'REPORT_FILE')
         return json.loads(p.read_bytes())
 
     result = []
     for stem, table in (('jvm', debug), ('kotlin', kotlin)):
         online, offline = [load(f'{stem}-{scope}.json') for scope in ('online', 'offline')]
-        assert online['offline'] is False and offline['offline'] is True
+        require(online['offline'] is False and offline['offline'] is True, stem+':OFFLINE_FLAG')
         if stem == 'kotlin':
-            assert online['mode'] == offline['mode'] == 'kotlin'
-        assert online['configurations'] == offline['configurations']
-        assert offline['configurations'].keys() == table.keys()
+            require(online['mode'] == offline['mode'] == 'kotlin', 'kotlin:MODE')
+        require(online['configurations'].keys() == offline['configurations'].keys() == table.keys(), stem+':CONFIGURATIONS')
         for name, (count, sha) in table.items():
             rows = offline['configurations'][name]
-            rows_checked(rows, pins)
+            require(online['configurations'][name] == rows, name+':ONLINE_OFFLINE_DRIFT')
+            rows_checked(rows, pins, name)
             baseline = rows
             if stem == 'kotlin':
                 # The prior mirror lane labeled this exact same projected repo CentralMirrorB368.
-                assert all(r['origin'] == 'MavenRepo' for r in rows if r['gav'].startswith('org.jetbrains.kotlin:'))
+                require(all(r['origin'] == 'MavenRepo' for r in rows if r['gav'].startswith('org.jetbrains.kotlin:')), name+':KOTLIN_ORIGIN')
                 baseline = [dict(r, origin='CentralMirrorB368') if r['origin'] == 'MavenRepo' else r for r in rows]
-            assert (len(rows), digest(baseline)) == (count, sha)
+            require(len(rows) == count, name+':BASELINE_COUNT')
+            require(digest(baseline) == sha, name+':BASELINE_DIGEST')
             result.append(f'B368_MIRROR_SUPPLY_LANE={name}:{count}:{digest(rows)}')
     online, offline = [load(f'aapt2-{scope}.json') for scope in ('online', 'offline')]
-    assert online['offline'] is False and offline['offline'] is True and online['mode'] == offline['mode'] == 'aapt2'
-    assert online['rows'] == offline['rows'] and len(offline['rows']) == 1
+    require(online['offline'] is False and offline['offline'] is True and online['mode'] == offline['mode'] == 'aapt2', 'aapt2:MODE')
+    require(online['rows'] == offline['rows'], 'aapt2:ONLINE_OFFLINE_DRIFT')
+    require(len(offline['rows']) == 1, 'aapt2:ROW_COUNT')
     row, = offline['rows']
-    rows_checked([row], pins)
-    assert (row['gav'], row['file']) == AAPT and row['origin'] == 'Google' and row['sha256'] == AAPT_SHA
+    rows_checked([row], pins, 'aapt2')
+    require((row['gav'], row['file']) == AAPT and row['origin'] == 'Google' and row['sha256'] == AAPT_SHA, 'aapt2:IDENTITY')
     result.append(f'B368_MIRROR_SUPPLY_AAPT2=GOOGLE:1:{row["sha256"]}')
     return result
 
@@ -85,6 +97,13 @@ def compare(root, pins, debug=DEBUG, kotlin=KOTLIN):
 if __name__ == '__main__':
     assert __debug__ and len(sys.argv) == 2
     p = Path(sys.argv[1])
-    for marker in compare(p, pinned_lock((p/'receiver/gradle/verification-metadata.xml').read_bytes())):
-        print(marker)
+    try:
+        markers = compare(p, pinned_lock((p/'receiver/gradle/verification-metadata.xml').read_bytes()))
+    except SupplyRefused as error:
+        print(f'B368_MIRROR_SUPPLY_REFUSED={error}')
+        raise SystemExit(1) from None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, ET.ParseError):
+        print('B368_MIRROR_SUPPLY_REFUSED=INPUT_FORMAT_OR_IO')
+        raise SystemExit(1) from None
+    print(*markers, sep='\n')
     print('B368_MIRROR_SUPPLY_OFFLINE=PASS')
