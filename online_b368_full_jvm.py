@@ -69,7 +69,10 @@ phase('begin',contract+['begin',*origin,'--plan',plan,'--rust-library',lib,'--ru
 os.environ['DSHA_UNIT_TEST_STATE']=str(state)
 os.environ['DSHA_ROBOLECTRIC_DEPENDENCY_DIR']=str(p/'robo')
 assert not any(x in opts for x in ('-x','--tests','--dry-run','--continue'))
-cmd=py+[p/'online_b368_compile_monitor.py',p,gradle,*opts,'--offline','--rerun-tasks','--project-cache-dir',p/'full-cache',
+projection=p/'mirror_repository_projection.init.gradle'
+assert projection.is_file() and not projection.is_symlink()
+assert digest(projection) == '9e7154bfa568d41e118a16cf31a515bcdc7dc1abf7d50f5739eba3908268aaca'
+cmd=py+[p/'online_b368_compile_monitor.py',p,gradle,*opts,'--offline','--rerun-tasks','--project-cache-dir',p/'full-cache','-I',projection,
         '-Pdsha.sourceOnlyTests=false','-Pdsha.rust.required=true','-Pdsha.rust.hostLib='+str(lib),
         'verifyDshaBuildConventions',':app:testStandardDebugUnitTest']
 rc=sp.run(cmd,cwd=repo).returncode

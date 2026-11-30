@@ -1,14 +1,14 @@
 name: Rebirth b368 unfiltered offline Debug JVM
 on:
   push:
-    branches: [validate/rebirth-b368-full-jvm-guarded]
+    branches: [validate/rebirth-b368-full-jvm-mirror-projected]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-full-jvm-guarded' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-full-jvm-mirror-projected' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -77,26 +77,29 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-            for f in online_b368_compile_guard.init.gradle online_b368_compile_diagnostics.py baseline-runtime-descriptor.json online_b368_jvm_supply.init.gradle online_b368_full_jvm_diagnostics.py B368WireGuard.java PatchGradleTransport.java prepare_transport.py robo_supply_once.py robo_supply_receipt.py online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_full_jvm.py online_b368_jvm_failure_readback.py online_b368_jvm_x64_fixture.py; do
+            for f in online_b368_compile_guard.init.gradle online_b368_compile_diagnostics.py baseline-runtime-descriptor.json online_b368_jvm_supply.init.gradle online_b368_full_jvm_diagnostics.py B368WireGuard.java PatchGradleTransport.java prepare_transport.py robo_supply_once.py robo_supply_receipt.py online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_full_jvm.py online_b368_jvm_failure_readback.py online_b368_jvm_x64_fixture.py mirror_repository_projection.init.gradle probe_b368_kotlin_projected.init.gradle check_b368_mirror_supply.py; do
               git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"
             done
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
           [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
           stage=WORKER_PINS
+          [[ $(sha256sum "$p/mirror_repository_projection.init.gradle" | cut -d' ' -f1) = 9e7154bfa568d41e118a16cf31a515bcdc7dc1abf7d50f5739eba3908268aaca ]]
+          [[ $(sha256sum "$p/probe_b368_kotlin_projected.init.gradle" | cut -d' ' -f1) = 30e7407b9b3c58a466cf8650f83ce67db82fda2b0ce8840e1742540fd3066dd1 ]]
+          [[ $(sha256sum "$p/check_b368_mirror_supply.py" | cut -d' ' -f1) = 45ae639e80b74efffa6355f3beec8e0dfa524398672b68380783ea87357d6301 ]]
           [[ $(sha256sum "$p/online_b368_compile_guard.init.gradle" | cut -d' ' -f1) = 30bddc695b6be69e4964fc1b2ef5ec90fa1c23ba5516a69e06ad13cd2eae5b2d ]]
-          [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = 2e101b45eeda859f4e6d8fa5586d901c4b10be4a269706b2637011085f6b4990 ]]
+          [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = da7274b1c536f41851f37da9d8604b5ede3e4053deccd23fe4b506b07cd5cb8a ]]
           [[ $(sha256sum "$p/PatchGradleTransport.java" | cut -d' ' -f1) = 24fc21265f625139e04f443823a5b657fdcd61e4af2c939e0915b341893efc8d ]]
           [[ $(sha256sum "$p/prepare_transport.py" | cut -d' ' -f1) = e307221b896c92c3c12b6de28e79046811f83e96b905f90769602c5aa0dd8b99 ]]
-          [[ $(sha256sum "$p/online_b368_jvm_supply.init.gradle" | cut -d' ' -f1) = 79999bb2889f6b2edc504bd954347271232b60c755f0ecaac4e1ded98feb2d82 ]]
-          [[ $(sha256sum "$p/online_b368_full_jvm_diagnostics.py" | cut -d' ' -f1) = 6868c4ec17d164677391776908f5e4983db8dc354dbc041c42ec28146f2ff673 ]]
+          [[ $(sha256sum "$p/online_b368_jvm_supply.init.gradle" | cut -d' ' -f1) = 523f7472b044cdc403b3d929c7af77eac4771066e39dbfeb2904f7b27a22352e ]]
+          [[ $(sha256sum "$p/online_b368_full_jvm_diagnostics.py" | cut -d' ' -f1) = 8aa144389beffb626efa2853ef8fc44bfbe3104ced5b61e47d14c1c32551273b ]]
           [[ $(sha256sum "$p/online_b368_compile_diagnostics.py" | cut -d' ' -f1) = bd788a12957539919825b55fb60021202f3284f7ad0907f2d9d857f0a2dcaff0 ]]
           [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4ecfcdc51667a2a8d7048f45de6c3895fa03a3531a6bd77ebc8e3ac90ba5c5f4 ]]
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/robo_supply_once.py" | cut -d' ' -f1) = 1f5c3debd4f13441f9c4a8471d57932178fcabfea32efc31925a5dbceeb27df7 ]]
           [[ $(sha256sum "$p/robo_supply_receipt.py" | cut -d' ' -f1) = e86d7b7c2e3ae7733b21579cf3cee9985ff4939a42bd236927f012dcbd8ba71c ]]
-          [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = 99d72c1905bf1c23ec4dedfe2fbeb2300e285426e7bb0059b656809f9aa9ae48 ]]
+          [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = 92a35e741f317f1fc2025edab4e500ca03c5923fea0ecdb6bac38e95cfa90613 ]]
           [[ $(sha256sum "$p/online_b368_compile_monitor.py" | cut -d' ' -f1) = f17b38bbd26b3d7ff72a5e72a9d5a49abf5d85f43428672682a2ff3bcd84d18b ]]
-          [[ $(sha256sum "$p/online_b368_full_jvm.py" | cut -d' ' -f1) = b2ea2bf1ebbfba930935790a53bad84420d7703c82c570604fce805ed4dd7687 ]]
+          [[ $(sha256sum "$p/online_b368_full_jvm.py" | cut -d' ' -f1) = 08af36c130a4cc91fad3bd34e3ea9c711608864e6e90a7c47ccf95aad24dadb3 ]]
           [[ $(sha256sum "$p/online_b368_jvm_failure_readback.py" | cut -d' ' -f1) = b9186070635991f078ae3975295e61aadc48d57490729f867d556a34375ecc0c ]]
           [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
           stage=NODE
@@ -237,7 +240,7 @@ jobs:
                   'CENTRAL':r"Could not (?:GET|HEAD|get resource)[^\n]+https://repo\.maven\.apache\.org/",
                   'HTTP_403':r'(?:status code|HTTP)[ :]+403\b','HTTP_429':r'(?:status code|HTTP)[ :]+429\b',
                   'HTTP_5XX':r'(?:status code|HTTP)[ :]+5\d\d\b','TLS':r'(?i)PKIX|handshake|peer not authenticated',
-                  'TIMEOUT':r'(?i)timed out|timeout'}
+                  'TIMEOUT_TEXT':r'(?i)timed out|timeout'}
           for k,v in result.items():
               if re.search(v,t):print(f'B368_COMPILE_REASON={phase}:{k}')
           PY
@@ -252,32 +255,31 @@ jobs:
           }
           emit_net_stop() {
             if [[ -f "$p/net.stop" ]]; then
-              grep -Ex 'B368_NET_STOP=(429:([0-9]{1,6}|missing|invalid|over_7d):(CENTRAL|GOOGLE|PLUGIN_PORTAL|JITPACK|MOZILLA)|REDIRECT:3[0-9]{2}|HTTP:[1-5][0-9]{2}|ORIGIN|METHOD|TRANSPORT|RECEIPT_IO)' "$p/net.stop"
+              grep -Ex 'B368_NET_STOP=(429:([0-9]{1,6}|missing|invalid|over_7d):(CENTRAL_MIRROR|GOOGLE|PLUGIN_PORTAL|JITPACK|MOZILLA)|REDIRECT:3[0-9]{2}:(CENTRAL_MIRROR|GOOGLE|PLUGIN_PORTAL|JITPACK|MOZILLA)|HTTP:[1-5][0-9]{2}|ORIGIN|METHOD|TRANSPORT|RECEIPT_IO)' "$p/net.stop"
               (( rc != 0 ))
-              if grep -q '^B368_NET_STOP=429:' "$p/net.stop"; then
+              if grep -Eq '^B368_NET_STOP=(429|REDIRECT):' "$p/net.stop"; then
                 env -i PATH=/usr/bin:/bin /usr/bin/python3 -sB "$p/online_b368_full_jvm_diagnostics.py" --stop-target "$p/net.stop.private-target" "$p/receiver/gradle/verification-metadata.xml" 2>>"$out" || echo B368_NET_LOCKED_TARGET=REFUSED
               fi
             fi
           }
+          echo B368_FULL_JVM_REPOSITORY_SCOPE=CENTRAL_MIRROR
           stage=JVM_CLASSPATH_ONLINE
-          dep_log="$p/jvm.supply.log"
-          rc=0
-          env -i PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-            DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_JVM_SUPPLY_REPORT="$p/jvm-online.json" \
-            "$gg" "${online[@]}" -Dorg.gradle.internal.repository.max.tentatives=1 --project-cache-dir "$p/p-cache" -I "$p/online_b368_jvm_supply.init.gradle" :app:probeB368JvmDependencyFiles >"$dep_log" 2>&1 || rc=$?
-          printf 'B368_JVM_CLASSPATH_ONLINE=%s\n' "$rc"
-          emit_net_stop
-          if (( rc )); then reason jvm "$dep_log"; exit "$rc"; fi
-          [[ ! -e "$p/net.stop" ]]
-          stage=GRADLE_TOOL_DEPENDENCIES
-          for m in aapt2 kotlin; do
+          for lane in jvm aapt2 kotlin; do
+            case "$lane" in
+              jvm) probe=online_b368_jvm_supply.init.gradle; task=:app:probeB368JvmDependencyFiles ;;
+              aapt2) probe=online_b368_compile_supply.init.gradle; task=:app:probeB368ActualOrigin ;;
+              kotlin) probe=probe_b368_kotlin_projected.init.gradle; task=:app:probeB368MirrorKotlin ;;
+            esac
             rc=0
             env -i PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_ORIGIN_MODE="$m" B368_ORIGIN_REPORT="$p/$m.supply.json" \
-              "$gg" "${online[@]}" -Dorg.gradle.internal.repository.max.tentatives=1 --project-cache-dir "$p/p-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368ActualOrigin >"$p/$m.supply.log" 2>&1 || rc=$?
-            printf 'B368_COMPILE_SUPPLY=%s:%s\n' "$m" "$rc"
+              DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_JVM_SUPPLY_REPORT="$p/$lane-online.json" \
+              B368_ORIGIN_MODE="$lane" B368_ORIGIN_REPORT="$p/$lane-online.json" \
+              "$gg" "${online[@]}" --stacktrace -Dorg.gradle.internal.repository.max.tentatives=1 --project-cache-dir "$p/p-cache" -I "$p/$probe" "$task" >"$p/$lane.supply.log" 2>&1 || rc=$?
+            printf 'B368_MIRROR_ONLINE=%s:%s\n' "$lane" "$rc"
             emit_net_stop
-            if (( rc )); then reason "$m" "$p/$m.supply.log"; exit "$rc"; fi
+            if (( rc )); then reason "$lane" "$p/$lane.supply.log"; exit "$rc"; fi
+            [[ ! -e "$p/net.stop" && -s "$p/$lane-online.json" ]]
+            grep -Fxq 'B368_MIRROR_PROJECTION=ROOT_WRAPPERS_VERIFIED' "$p/$lane.supply.log"
           done
           python3 -IB - "$p" <<'PY'
           import hashlib,sys
@@ -289,10 +291,13 @@ jobs:
               assert hashlib.sha256(path.read_bytes()).hexdigest()==pin
           PY
           echo B368_FULL_JVM_DEBUG_LEAF=PASS
-          stage=DEBUG_CLASSPATH_OFFLINE
-          mkdir "$p/probe-home"
-          [[ -d "$p/producer-home/caches/modules-2" && ! -d "$p/receiver/app/build" ]]
+          stage=MIRROR_CACHE_SNAPSHOT
+          [[ -d "$p/producer-home/caches/modules-2" && ! -e "$p/receiver/app/build" && ! -e "$p/ro/modules-2" ]]
+          if find "$p/producer-home/caches/modules-2" -type l -print -quit | grep -q .; then exit 1; fi
           cp -a "$p/producer-home/caches/modules-2" "$p/ro/"
+          [[ $(realpath -e "$p/ro/modules-2") = "$p/ro/modules-2" ]]
+          find "$p/ro/modules-2" -type f \( -name '*.lock' -o -name gc.properties \) -delete
+          stage=MIRROR_CLASSPATH_OFFLINE
           sudo -n /usr/bin/unshare -nm --propagation private /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
             p=$1; j=$2; g=$3; uid=$4; gid=$5; shift 5
             /usr/sbin/ip link set lo up
@@ -303,38 +308,30 @@ jobs:
               mount -o remount,bind,ro,nosuid,nodev "$p/$dir"
             done
             cd "$p/receiver"
-            exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
-              PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/probe-home" GRADLE_RO_DEP_CACHE="$p/ro" B368_JVM_SUPPLY_REPORT="$p/jvm-offline.json" \
-              "$g" "$@" --offline --project-cache-dir "$p/probe-cache" -I "$p/online_b368_jvm_supply.init.gradle" :app:probeB368JvmDependencyFiles
-          ' offline "$p" "$j" "$g" "$uid" "$gid" "${opts[@]}" >"$p/jvm-offline.log" 2>&1 || { rc=$?; reason debug-offline "$p/jvm-offline.log"; exit "$rc"; }
-          python3 -IB - "$p" <<'PY'
-          import hashlib,json,sys
-          from pathlib import Path
-          p=Path(sys.argv[1]); a,b=[json.loads((p/f'jvm-{tag}.json').read_bytes()) for tag in ('online','offline')]
-          assert a['offline'] is False and b['offline'] is True and a['configurations']==b['configurations']
-          assert set(a['configurations'])=={'standardDebugCompileClasspath','standardDebugRuntimeClasspath','standardDebugUnitTestCompileClasspath','standardDebugUnitTestRuntimeClasspath'}
-          for name,rows in a['configurations'].items():
-              if 'UnitTest' not in name:
-                  pin=hashlib.sha256(json.dumps(rows,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-                  print(f'B368_FULL_JVM_DEBUG_CLASSPATH={name}:{len(rows)}:{pin}')
-          PY
-          python3 -IB - "$p/jvm-offline.json" <<'PY'
-          from pathlib import Path
-          import hashlib,json,sys
-          d=json.loads(Path(sys.argv[1]).read_bytes()); assert d['offline'] is True
-          pins={'standardDebugCompileClasspath':(61,'05a6d85d950e993d8c88ece93d2456631d7db455a5b6a3db120b1890e48335fd'),
-                'standardDebugRuntimeClasspath':(69,'ab826e0341033f41e28f39d68dc77161c37a944fedfe5b18d883b17f6dbabd72'),
-                'standardDebugUnitTestCompileClasspath':(89,'177aede8442f2c7ea92fc017bfc271cd9c7da545dfb38ea89cd7b544bd7ae275'),
-                'standardDebugUnitTestRuntimeClasspath':(101,'e6a8425d947ea1777cdac8feff45fec811bed843060453567d812bc52e0a2a17')}
-          assert d['configurations'].keys()==pins.keys()
-          for n,rows in d['configurations'].items():
-              h=hashlib.sha256(json.dumps(rows,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-              assert (len(rows),h)==pins[n]
-              print(f'B368_VERIFIED_CLASSPATH={n}:{len(rows)}:{h}')
-          PY
-          echo B368_FULL_JVM_DEBUG_OFFLINE=PASS
-          echo B368_FULL_JVM_CLASSPATH_LOCK=PASS
+            for lane in jvm aapt2 kotlin; do
+              case "$lane" in
+                jvm) probe=online_b368_jvm_supply.init.gradle; task=:app:probeB368JvmDependencyFiles ;;
+                aapt2) probe=online_b368_compile_supply.init.gradle; task=:app:probeB368ActualOrigin ;;
+                kotlin) probe=probe_b368_kotlin_projected.init.gradle; task=:app:probeB368MirrorKotlin ;;
+              esac
+              rc=0
+              /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
+                PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
+                DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/probe-$lane-home" GRADLE_RO_DEP_CACHE="$p/ro" \
+                B368_JVM_SUPPLY_REPORT="$p/$lane-offline.json" B368_ORIGIN_MODE="$lane" B368_ORIGIN_REPORT="$p/$lane-offline.json" \
+                "$g" "$@" --offline --stacktrace --project-cache-dir "$p/probe-$lane-cache" -I "$p/$probe" "$task" >"$p/$lane-offline.log" 2>&1 || rc=$?
+              printf "B368_MIRROR_OFFLINE_EXIT=%s:%s\n" "$lane" "$rc"
+              if (( rc )); then exit "$rc"; fi
+              grep -Fxq "B368_MIRROR_PROJECTION=ROOT_WRAPPERS_VERIFIED" "$p/$lane-offline.log"
+            done
+          ' offline "$p" "$j" "$g" "$uid" "$gid" "${opts[@]}" 2>>"$out" || {
+            rc=$?; for lane in jvm aapt2 kotlin; do
+              if [[ -s "$p/$lane-offline.log" ]]; then reason debug-offline "$p/$lane-offline.log"; fi
+            done; exit "$rc"
+          }
+          [[ ! -e "$p/receiver/app/build" ]]
+          stage=MIRROR_SUPPLY_COMPARE
+          env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/check_b368_mirror_supply.py" "$p" 2>>"$out"
           stage=ROBO_SUPPLY
           echo B368_ROBO_SUPPLY_POLICY=SINGLE_ATTEMPT
           robo_rc=0

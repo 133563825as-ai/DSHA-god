@@ -50,10 +50,10 @@ def stopped_target(target, allowed):
     if not target.is_file() or not 0 < target.stat().st_size <= 1100:
         return None
     origin, sep, path = target.read_text('ascii').partition('\n')
-    prefixes={'CENTRAL':'/maven2/','GOOGLE':'/dl/android/maven2/',
-              'PLUGIN_PORTAL':'/m2/','JITPACK':'/','MOZILLA':'/maven2/'}
-    base=prefixes.get(origin)
-    if not sep or not base or not path.endswith('\n') or not path.startswith(base):
+    prefixes={'CENTRAL_MIRROR':('/maven2/','/maven-central/maven2/'), 'GOOGLE':('/dl/android/maven2/',),
+              'PLUGIN_PORTAL':('/m2/',), 'JITPACK':('/',), 'MOZILLA':('/maven2/',)}
+    base=next((prefix for prefix in prefixes.get(origin, ()) if path.startswith(prefix)), None)
+    if not sep or not base or not path.endswith('\n'):
         return None
     fields=path[len(base):-1].split('/')
     if len(fields)<4 or not all(re.fullmatch(TOKEN,x) and x not in ('.','..') for x in fields):

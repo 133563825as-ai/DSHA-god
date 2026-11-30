@@ -1,9 +1,128 @@
-import groovy.json.JsonOutput
-import java.security.MessageDigest
-import org.gradle.api.Action
 import org.gradle.api.artifacts.Configuration
+import org.gradle.api.Action
+import org.gradle.api.GradleException
+import org.gradle.api.Project
+import org.gradle.api.invocation.Gradle
+import org.gradle.api.artifacts.repositories.ArtifactRepository
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+import groovy.json.JsonOutput
+import groovy.transform.CompileStatic
+import java.security.MessageDigest
+import org.gradle.api.ProjectState
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.verification.DependencyVerificationMode
+
+// Gradle 9.3.1 only: plugin repositories are wrapped, so getUrl() is not a common API.
+@CompileStatic
+final class B368RepositoryContract {
+    static boolean verify(List<ArtifactRepository> all, List<String> names, List<String> urls) {
+        if (names.size() != 3 || urls.size() != 3 || all.size() != 6) return false
+        for (int i = 0; i < 3; i++) {
+            ArtifactRepository direct = all.get(i)
+            ArtifactRepository wrapped = all.get(i + 3)
+            if (!(direct instanceof MavenArtifactRepository) || direct.getName() != names.get(i)) return false
+            MavenArtifactRepository maven = (MavenArtifactRepository) direct
+            if (!matchesUrl(maven.getUrl(), urls.get(i)) || !maven.getArtifactUrls().isEmpty()) return false
+            if (wrapped.getClass().getName() != 'org.gradle.plugin.use.internal.PluginArtifactRepository' ||
+                wrapped.getName() != '__plugin_repository__' + names.get(i)) return false
+            if (!matchesWrapper(wrapped, names.get(i), urls.get(i))) return false
+        }
+        return true
+    }
+
+    private static boolean matchesWrapper(ArtifactRepository wrapped, String name, String url) {
+        // Resolve only pinned public members via their defining loader at execution time.
+        // Do not let the Groovy compiler inspect internal classes and their Guava signatures.
+        ClassLoader loader = wrapped.getClass().getClassLoader()
+        Class<?> api = Class.forName('org.gradle.api.internal.artifacts.repositories.ResolutionAwareRepository', false, loader)
+        Class<?> base = Class.forName('org.gradle.api.internal.artifacts.repositories.descriptor.RepositoryDescriptor', false, loader)
+        if (!api.isInstance(wrapped)) return false
+        def lookup = java.lang.invoke.MethodHandles.publicLookup()
+        Object descriptor = lookup.findVirtual(api, 'getDescriptor', java.lang.invoke.MethodType.methodType(base))
+            .invokeWithArguments(Collections.singletonList(wrapped))
+        if (descriptor == null || descriptor.getClass().getName() != base.getPackageName() + '.MavenRepositoryDescriptor') return false
+        List<Object> receiver = Collections.singletonList(descriptor)
+        Object actualName = lookup.findVirtual(base, 'getName', java.lang.invoke.MethodType.methodType(String)).invokeWithArguments(receiver)
+        Map props = (Map) lookup.findVirtual(base, 'getProperties', java.lang.invoke.MethodType.methodType(Map)).invokeWithArguments(receiver)
+        return actualName == name && matchesUrl(props.get('URL'), url) && props.get('ARTIFACT_URLS') == Collections.emptyList()
+    }
+
+    private static boolean matchesUrl(Object value, String expected) {
+        return value instanceof URI && value.toString().replaceFirst('/+$', '') == expected
+    }
+}
+
+// Gradle 9.3.1 diagnostic worker only. Keep tracked project files byte-for-byte frozen.
+
+final class B368MirrorProjection {
+    static final String CENTRAL = 'https://repo.maven.apache.org/maven2/'
+    static final URI MIRROR = URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
+    static final String GOOGLE = 'https://dl.google.com/dl/android/maven2/'
+    static final String PORTAL = 'https://plugins.gradle.org/m2'
+
+    static void require(boolean value, String code) {
+        if (!value) {
+            println "B368_MIRROR_PROJECTION_GUARD=${code}"
+            throw new GradleException('B368_MIRROR_PROJECTION_REFUSED:' + code)
+        }
+    }
+
+    static boolean pinned(File file, String expected) {
+        return file.isFile() && java.security.MessageDigest.getInstance('SHA-256')
+            .digest(file.getBytes()).encodeHex().toString() == expected
+    }
+
+    static void projectSettings(Iterable<ArtifactRepository> repos, List<String> expected, String code) {
+        List<ArtifactRepository> all = repos.toList()
+        require(all.every { it instanceof MavenArtifactRepository && it.getArtifactUrls().isEmpty() }, code)
+        require(all.collect { it.getUrl().toString() } == expected, code)
+        require(all[1].getName() == 'MavenRepo', code)
+        ((MavenArtifactRepository) all[1]).setUrl(MIRROR)
+        List<String> projected = new ArrayList<>(expected)
+        projected[1] = MIRROR.toString()
+        require(all.collect { it.getUrl().toString() } == projected, code)
+    }
+
+    static void attachRoot(Project root, int[] hits) {
+        def repos = root.getBuildscript().getRepositories()
+        require(repos.isEmpty(), 'ROOT_PREEXISTING_REPOSITORIES')
+        repos.whenObjectAdded({ ArtifactRepository repo ->
+            if (repo instanceof MavenArtifactRepository && repo.getUrl()?.toString() == CENTRAL) {
+                require(repo.getName() == 'MavenRepo' && repo.getArtifactUrls().isEmpty(), 'ROOT_CENTRAL_IDENTITY')
+                require(++hits[0] == 1, 'ROOT_MULTIPLE_CENTRAL')
+                repo.setUrl(MIRROR)
+            }
+        } as Action<ArtifactRepository>)
+    }
+}
+
+B368MirrorProjection.require(gradle.getGradleVersion() == '9.3.1', 'GRADLE_VERSION')
+gradle.settingsEvaluated { settings ->
+    File root = settings.getSettingsDir()
+    B368MirrorProjection.require(
+        B368MirrorProjection.pinned(new File(root, 'settings.gradle'), '374e47e50d784456d86537a95716970de0e0c838e614ddf49c6e80064db1e56d') &&
+        B368MirrorProjection.pinned(new File(root, 'build.gradle'), 'ac7b38b67f1516d6e19bac8da0353ce3dd58143982ef9783ab905202a5d9363d') &&
+        B368MirrorProjection.pinned(new File(root, 'gradle/verification-metadata.xml'), 'ecd1db829722c4c414e180e4839670e6fe905fb89d171bc53a1a4018d1a49d26'), 'FROZEN_SOURCE')
+    def deps = settings.getDependencyResolutionManagement()
+    B368MirrorProjection.require(deps.getRepositoriesMode().get().name() == 'FAIL_ON_PROJECT_REPOS', 'PROJECT_REPOSITORY_POLICY')
+    B368MirrorProjection.projectSettings(settings.getPluginManagement().getRepositories(),
+        [B368MirrorProjection.GOOGLE, B368MirrorProjection.CENTRAL, B368MirrorProjection.PORTAL], 'PLUGIN_SETTINGS')
+    B368MirrorProjection.projectSettings(deps.getRepositories(),
+        [B368MirrorProjection.GOOGLE, B368MirrorProjection.CENTRAL, 'https://jitpack.io', 'https://maven.mozilla.org/maven2/'], 'DEPENDENCY_SETTINGS')
+    println 'B368_MIRROR_PROJECTION=SETTINGS_APPLIED'
+}
+final int[] rootCentralHits = new int[1]
+gradle.projectsLoaded { Gradle loaded ->
+    B368MirrorProjection.attachRoot(loaded.getRootProject(), rootCentralHits)
+}
+gradle.projectsEvaluated {
+    B368MirrorProjection.require(rootCentralHits[0] == 1, 'ROOT_CENTRAL_COUNT')
+    def names = ['Google','MavenRepo','Gradle Central Plugin Repository']
+    def urls = ['https://dl.google.com/dl/android/maven2','https://maven-central.storage-download.googleapis.com/maven2','https://plugins.gradle.org/m2']
+    def all = gradle.getRootProject().getBuildscript().getRepositories().toList()
+    B368MirrorProjection.require(B368RepositoryContract.verify(all, names, urls), 'ROOT_REPOSITORY_CONTRACT')
+    println 'B368_MIRROR_PROJECTION=ROOT_WRAPPERS_VERIFIED'
+}
 
 final String task = ':app:probeB368ActualOrigin'
 def need = { boolean ok, String why -> if (!ok) throw new GradleException('B368_ACTUAL_ORIGIN_REFUSED:' + why) }
@@ -18,8 +137,8 @@ def sha = { File f ->
 def s = gradle.startParameter
 def mode = System.getenv('B368_ORIGIN_MODE')
 def report = System.getenv('B368_ORIGIN_REPORT')
-need(mode in ['runtime','compile','aapt2','kotlin'] && report != null && !new File(report).exists(), 'BOUND_MODE')
-need(gradle.gradleVersion=='9.3.1' && !s.offline && !s.dryRun && !s.refreshDependencies && !s.configurationCacheRequested &&
+need(mode == 'aapt2' && report != null && !new File(report).exists(), 'BOUND_MODE')
+need(gradle.gradleVersion=='9.3.1' && !s.dryRun && !s.refreshDependencies && !s.configurationCacheRequested &&
      !s.buildCacheEnabled && !s.parallelProjectExecutionEnabled && s.maxWorkerCount==1 &&
      s.dependencyVerificationMode==DependencyVerificationMode.STRICT && s.taskNames==[task] && s.excludedTaskNames.empty &&
      s.allInitScripts.size()==1 && s.initScripts.size()==1 && s.includedBuilds.empty && s.writeDependencyVerifications.empty &&
@@ -32,8 +151,8 @@ gradle.settingsEvaluated { st ->
          sha(new File(st.settingsDir,'gradle/verification-metadata.xml'))=='ecd1db829722c4c414e180e4839670e6fe905fb89d171bc53a1a4018d1a49d26', 'SOURCE_PINS')
     def r = st.dependencyResolutionManagement
     need(r.repositoriesMode.get().name()=='FAIL_ON_PROJECT_REPOS', 'PROJECT_REPOSITORY')
-    need(r.repositories.collect { it.url.toString() }==['https://dl.google.com/dl/android/maven2/','https://repo.maven.apache.org/maven2/',
-        'https://jitpack.io','https://maven.mozilla.org/maven2/'], 'ORIGINAL_REPOSITORIES')
+    need(r.repositories.collect { it.url.toString() }==['https://dl.google.com/dl/android/maven2/','https://maven-central.storage-download.googleapis.com/maven2/',
+        'https://jitpack.io','https://maven.mozilla.org/maven2/'], 'MIRROR_REPOSITORIES')
 }
 gradle.beforeProject { app ->
     if (app.path==':app') app.pluginManager.withPlugin('com.android.application') {
@@ -48,43 +167,19 @@ gradle.projectsEvaluated {
             def variant=state.variant
             need(variant != null && variant.name=='standardRelease' && variant.applicationId.get()=='dsh.android.client.rebirth' &&
                 app.ext.dshaReleaseIdentity.identity=='rebirth' && app.ext.dshaReleaseIdentity.versionCode==368, 'IDENTITY')
-            Configuration cfg
-            if (mode=='runtime') {
-                cfg=variant.runtimeConfiguration
-                need(cfg.name=='standardReleaseRuntimeClasspath', 'REAL_RUNTIME_CONFIGURATION')
-            } else if (mode=='compile') {
-                cfg=variant.compileConfiguration
-                need(cfg.name=='standardReleaseCompileClasspath', 'REAL_COMPILE_CONFIGURATION')
-            } else if (mode=='kotlin') {
-                def kt=app.tasks.named('compileStandardReleaseKotlin').get()
-                need(kt.class.name.startsWith('org.jetbrains.kotlin.gradle.tasks.KotlinCompile'), 'KOTLIN_ACTUAL_TASK')
-                def names=['kotlinBuildToolsApiClasspath','kotlinCompilerClasspath']
-                def tools=[:]
-                names.each { cname ->
-                    def tc=app.configurations.findByName(cname)
-                    need(tc != null && tc.canBeResolved, 'KOTLIN_CONFIGURATION')
-                    def files=tc.incoming.artifacts.artifacts
-                    need(!files.empty && files.every { a -> a.id.componentIdentifier instanceof ModuleComponentIdentifier && a.file.isFile() }, 'KOTLIN_ARTIFACTS')
-                    tools[cname]=files.collect { a -> [gav:a.id.componentIdentifier.displayName,file:a.file.name,bytes:a.file.length(),sha256:sha(a.file)] }
-                    need(tools[cname].any { it.gav==(cname=='kotlinBuildToolsApiClasspath' ? 'org.jetbrains.kotlin:kotlin-build-tools-impl:2.2.10' : 'org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.10') }, 'KOTLIN_TOOL_IDENTITY')
-                }
-                new File(report).text=JsonOutput.toJson([mode:mode,configurations:tools,offline:s.offline])+'\n'
-                return
-            } else {
-                cfg=app.configurations.detachedConfiguration(app.dependencies.create('com.android.tools.build:aapt2:9.1.1-14792394:linux'))
-                need(cfg.dependencies.size()==1, 'AAPT2_CONFIGURATION')
-            }
+            Configuration cfg=app.configurations.detachedConfiguration(app.dependencies.create('com.android.tools.build:aapt2:9.1.1-14792394:linux'))
+            need(cfg.dependencies.size()==1, 'AAPT2_CONFIGURATION')
             def repositories=cfg.incoming.resolutionResult.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }
                 .collectEntries { [(it.id.displayName):it.repositoryName] }
             def rows=cfg.incoming.artifacts.artifacts.collect { a ->
                 def id=a.id.componentIdentifier
                 need(id instanceof ModuleComponentIdentifier && repositories[id.displayName] in ['Google','MavenRepo','maven','maven2'], 'RESOLVED_REPOSITORY')
                 def f=a.file.canonicalFile
-                [gav:id.displayName,file:f.name,bytes:f.length(),sha256:sha(f),origin:repositories[id.displayName],path:f.path]
+                [gav:id.displayName,file:f.name,bytes:f.length(),sha256:sha(f),origin:repositories[id.displayName]]
             }.sort { [it.gav,it.file] }
             need(!rows.empty, 'EMPTY_CONFIGURATION')
             def names=rows.collect { it.gav }.toSet()
-            need(mode=='runtime' ? names.contains('com.google.guava:listenablefuture:1.0') : (mode=='compile' || names.contains('com.android.tools.build:aapt2:9.1.1-14792394')), 'REQUIRED_LEAF')
+            need(names.contains('com.android.tools.build:aapt2:9.1.1-14792394'), 'REQUIRED_LEAF')
             new File(report).text=JsonOutput.toJson([mode:mode,configuration:cfg.name,offline:s.offline,rows:rows])+'\n'
         }
     }
