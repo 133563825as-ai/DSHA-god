@@ -83,7 +83,7 @@ jobs:
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
           [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
           stage=WORKER_PINS
-          [[ $(sha256sum "$p/kotlin_guard_failure.py" | cut -d' ' -f1) = 188d2df842b0135ac1336c77dc66c337b6592979f5f82ee4a87391ba634c1a60 ]]
+          [[ $(sha256sum "$p/kotlin_guard_failure.py" | cut -d' ' -f1) = ac4cf26f1727c7aba3b724b2cf8b8b6a66ececf377519ba7bc873d99f8f494c2 ]]
           [[ $(sha256sum "$p/online_b368_compile_guard.init.gradle" | cut -d' ' -f1) = 30bddc695b6be69e4964fc1b2ef5ec90fa1c23ba5516a69e06ad13cd2eae5b2d ]]
           [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = da7274b1c536f41851f37da9d8604b5ede3e4053deccd23fe4b506b07cd5cb8a ]]
           [[ $(sha256sum "$p/PatchGradleTransport.java" | cut -d' ' -f1) = 24fc21265f625139e04f443823a5b657fdcd61e4af2c939e0915b341893efc8d ]]
@@ -95,7 +95,7 @@ jobs:
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/robo_supply_once.py" | cut -d' ' -f1) = 1f5c3debd4f13441f9c4a8471d57932178fcabfea32efc31925a5dbceeb27df7 ]]
           [[ $(sha256sum "$p/robo_supply_receipt.py" | cut -d' ' -f1) = e86d7b7c2e3ae7733b21579cf3cee9985ff4939a42bd236927f012dcbd8ba71c ]]
-          [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = f571800d46fe0eea5bdef2d6d35c1666ce40273aee6871134d29350b7da02e31 ]]
+          [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = 6fbca628e4e12fe4b07c65a1a58982f9314284959956185fdc0fd1fd5964408b ]]
           [[ $(sha256sum "$p/online_b368_compile_monitor.py" | cut -d' ' -f1) = f17b38bbd26b3d7ff72a5e72a9d5a49abf5d85f43428672682a2ff3bcd84d18b ]]
           [[ $(sha256sum "$p/online_b368_full_jvm.py" | cut -d' ' -f1) = b2ea2bf1ebbfba930935790a53bad84420d7703c82c570604fce805ed4dd7687 ]]
           [[ $(sha256sum "$p/online_b368_jvm_failure_readback.py" | cut -d' ' -f1) = b9186070635991f078ae3975295e61aadc48d57490729f867d556a34375ecc0c ]]

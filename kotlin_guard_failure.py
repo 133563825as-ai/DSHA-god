@@ -20,6 +20,19 @@ def markers(raw):
     out = ['B368_KOTLIN_LOCAL_GUARD='+code for code in codes]
     if reached:
         out.append('B368_KOTLIN_LOCAL_BOUNDARY='+reached[-1])
+    for label in ('ROOT_PROJECT','APP_PROJECT'):
+        flags = [status for status in ('OK','FAIL') if f'B368_KOTLIN_PROJECT={label}:{status}' in lines]
+        if len(flags)>1:
+            detail = 'CONTRADICTORY'
+        elif flags:
+            detail = flags[0]
+        elif f'B368_KOTLIN_PROJECT={label}:STARTED' in lines:
+            detail = 'STARTED'
+        else:
+            continue
+        out.append(f'B368_KOTLIN_LOCAL_PROJECT={label}:{detail}')
+    if re.search(r'(?m)^Gradle build daemon disappeared unexpectedly(?:\s|\()',text):
+        out.append('B368_KOTLIN_LOCAL_DAEMON=DISAPPEARED')
     # A private stderr marker alone is not an authenticated response receipt.
     if 'B368_NET_STOP=RECEIPT_IO' in lines:
         out.append('B368_KOTLIN_LOCAL_TRANSPORT=RECEIPT_IO')
