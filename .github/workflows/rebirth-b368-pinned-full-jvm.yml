@@ -1,14 +1,14 @@
 name: Rebirth b368 two frozen Chromium runtime checks
 on:
   push:
-    branches: [validate/rebirth-b368-chromium-narrow]
+    branches: [validate/rebirth-b368-chromium-narrow-npm-fix]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-narrow' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-narrow-npm-fix' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
