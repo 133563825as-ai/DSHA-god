@@ -47,7 +47,7 @@ def digest(rows):
     return hashlib.sha256(json.dumps(rows, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
-def rows_checked(rows, pins, label):
+def rows_checked(rows, pins, label, *, preserve_multiplicity=False):
     require(isinstance(rows, list) and rows and len(rows) <= 128, label+':ROW_COUNT')
     for row in rows:
         require(isinstance(row, dict) and row.keys() == FIELDS, label+':ROW_FIELDS')
@@ -55,9 +55,10 @@ def rows_checked(rows, pins, label):
         require(type(row['bytes']) is int and row['bytes'] > 0, label+':ROW_BYTES')
         require(row['sha256'] in pins.get((row['gav'], row['file']), set()), label+':ROW_LOCK')
     identity = [(r['gav'], r['file'], r['sha256']) for r in rows]
-    # Preserve the producer's order: the historical SHA pins and same-job comparison both bind it.
-    # Groovy's list-key sort is not Python's lexicographic tuple order.
-    require(len(set(identity)) == len(identity), label+':ROW_DUPLICATE')
+    # Debug rows are the original artifact projection, not a unique component list.
+    # Validate their multiplicity by the unchanged ordered baseline, never by deduplicating.
+    if not preserve_multiplicity:
+        require(len(set(identity)) == len(identity), label+':ROW_DUPLICATE')
 
 
 def compare(root, pins, debug=DEBUG, kotlin=KOTLIN):
@@ -76,7 +77,7 @@ def compare(root, pins, debug=DEBUG, kotlin=KOTLIN):
         for name, (count, sha) in table.items():
             rows = offline['configurations'][name]
             require(online['configurations'][name] == rows, name+':ONLINE_OFFLINE_DRIFT')
-            rows_checked(rows, pins, name)
+            rows_checked(rows, pins, name, preserve_multiplicity=(stem == 'jvm'))
             baseline = rows
             if stem == 'kotlin':
                 # The prior mirror lane labeled this exact same projected repo CentralMirrorB368.
