@@ -1,80 +1,99 @@
-name: Rebirth b368 offline repository contract fixture
+name: Rebirth b368 two frozen Chromium runtime checks
 on:
   push:
-    branches: [validate/rebirth-b368-repository-bridge-fixture]
+    branches: [validate/rebirth-b368-chromium-narrow]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-repository-bridge-fixture' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-narrow' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
-      - name: Exercise the locked Gradle repository contract without dependencies
+      - name: Run two existing Chromium checks with loopback-only fixtures
         shell: bash
         run: |
-          set -euo pipefail
+          set -eu -o pipefail
           umask 077
           set +x
-          stage=BOOT
-          trap 'rc=$?; if (( rc != 0 )); then printf "B368_FIXTURE_STOP=%s:%d\n" "$stage" "$rc"; fi' EXIT
-          p=$(mktemp -d "$RUNNER_TEMP/b368-fixture-XXXXXXXX")
+          stage=SOURCE
+          trap 'rc=$?; if (( rc )); then printf "B368_CHROMIUM_STOP=%s:%d\n" "$stage" "$rc"; fi' EXIT
+          p=$(mktemp -d "$RUNNER_TEMP/b368-chromium-XXXXXXXX")
+          c=382f42032b1ef4e3aacc996b4ecf8c844158643b
+          t=887ce301ebe075dd25f6c99a8928ef4ae3dae57e
+          mkdir "$p/home" "$p/tmp" "$p/npm" "$p/browsers"
           out="$p/private.log"
-          stage=WORKER
-          env -i PATH=/usr/bin:/bin HOME="$p" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 bash -euc '
-            git init -q --template= "$1/git"
-            git -C "$1/git" fetch --quiet --no-tags --depth 1 https://github.com/133563825as-ai/DSHA-god.git "$2"
-            test "$(git -C "$1/git" rev-parse FETCH_HEAD)" = "$2"
-            for name in online_b368_compile_supply.init.gradle prepare_repository_contract_fixture.py; do
-              git -C "$1/git" cat-file blob "FETCH_HEAD:$name" >"$1/$name"
-            done
-          ' pull "$p" "$GITHUB_SHA" >>"$out" 2>&1
-          [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = 3b6dcea55cc17e9bd03a54890a1a4eb471edd0cd57b4001ceef1e2d7c9af0a31 ]]
-          [[ $(sha256sum "$p/prepare_repository_contract_fixture.py" | cut -d' ' -f1) = b07a1911d55b64bb63d562cee02604a1bbd5ca23971e86aed82b566b0a01f791 ]]
-          stage=TOOLCHAIN
-          dl() {
-            env -i PATH=/usr/bin:/bin HOME="$p" curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-redirs 4 --max-time 220 --max-filesize "$3" --output "$2" "$1" >>"$out" 2>&1
-            [[ $(stat -c %s "$2") = "$3" && $(sha256sum "$2" | cut -d' ' -f1) = "$4" ]]
-          }
-          dl https://services.gradle.org/distributions/gradle-9.3.1-bin.zip "$p/g.zip" 137037885 b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06
-          dl 'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21%2B9/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21_9.tar.gz' "$p/j.tgz" 193594705 8b9b611d917e3dfd8419d3566b5949226f69b052fed7e109c1368add1dfe8711
-          unzip -q "$p/g.zip" -d "$p" >>"$out" 2>&1
-          tar -xzf "$p/j.tgz" -C "$p" >>"$out" 2>&1
-          j="$p/jdk-17.0.21+9"; g="$p/gradle-9.3.1/bin/gradle"
-          [[ -x "$j/bin/java" && -x "$g" ]]
+          env -i PATH=/usr/bin:/bin HOME="$p/home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 bash -euc '
+            git init -q --template= "$1/src"
+            git -C "$1/src" fetch --quiet --no-tags --depth 1 https://github.com/133563825as-ai/DSHA-god.git "$2"
+            git -C "$1/src" -c core.hooksPath=/dev/null checkout --detach --quiet FETCH_HEAD
+            test "$(git -C "$1/src" rev-parse HEAD)" = "$2"
+            test "$(git -C "$1/src" rev-parse HEAD^{tree})" = "$3"
+            test -z "$(git -C "$1/src" status --porcelain=v1 --untracked-files=all)"
+            test -z "$(git -C "$1/src" remote)"
+          ' pull "$p" "$c" "$t" >"$out" 2>&1
+          printf 'B368_CHROMIUM_SOURCE=%s:%s\n' "$c" "$t"
+          stage=NODE
+          env -i PATH=/usr/bin:/bin HOME="$p/home" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
+          [[ $(sha256sum "$p/node.tar.xz" | cut -d' ' -f1) == 14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647 ]]
+          tar -xJf "$p/node.tar.xz" -C "$p" >>"$out" 2>&1
+          nodebin="$p/node-v24.19.0-linux-x64/bin"
+          stage=PLAYWRIGHT
+          cp -- "$p/src/tools/ci-browser/package.json" "$p/src/tools/ci-browser/package-lock.json" "$p/npm/"
+          [[ $(sha256sum "$p/npm/package.json" | cut -d' ' -f1) == d3ffea863eca55fe064f4791be840f7990491f75328fc5ea8d2c010c2f2d9976 ]]
+          [[ $(sha256sum "$p/npm/package-lock.json" | cut -d' ' -f1) == 95f099e845267e98054d8895fcb3bf46eb4c022893b8e8531106a64cca6d35bc ]]
+          cd "$p/npm"
+          env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" npm_config_userconfig=/dev/null npm_config_globalconfig=/dev/null npm_config_cache="$p/npm-cache" npm_config_fetch_retries=0 npm_config_update_notifier=false PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --ignore-scripts --no-audit --no-fund >>"$out" 2>&1
+          stage=CHROMIUM_BINARY
+          env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" PLAYWRIGHT_BROWSERS_PATH="$p/browsers" PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=45000 /usr/bin/timeout 180 "$nodebin/node" "$p/npm/node_modules/playwright/cli.js" install chromium --only-shell >>"$out" 2>&1
+          shell="$p/browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
+          [[ -x "$shell" && -f "$p/npm/node_modules/playwright-core/browsers.json" ]]
+          env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB - "$p/npm/node_modules" >>"$out" 2>&1 <<'PY'
+          import json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1]); read=lambda path:json.loads(path.read_bytes())
+          assert all(read(root/n/'package.json')['version']=='1.64.1' for n in ('playwright','playwright-core'))
+          a=[x for x in read(root/'playwright-core/browsers.json')['browsers'] if x['name']=='chromium-headless-shell']
+          assert len(a)==1 and (a[0]['revision'],a[0]['browserVersion'])==('1248','156.0.8078.4')
+          PY
+          printf 'B368_CHROMIUM_TOOL=1.64.1:1248:156.0.8078.4:%s\n' "$(sha256sum "$shell" | cut -d' ' -f1)"
           uid=$(id -u); gid=$(id -g)
-          for mode in MATCH WRAPPER_URI ORDER; do
-            stage="FIXTURE_$mode"
-            env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/prepare_repository_contract_fixture.py" "$p/online_b368_compile_supply.init.gradle" "$p/$mode" >>"$out" 2>&1
-            mkdir "$p/$mode/home" "$p/$mode/cache"
-            rc=0
-            sudo -n /usr/bin/unshare -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
-              /usr/sbin/ip link set lo up
-              test "$(/usr/sbin/ip -o link show | wc -l)" = 1
-              test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
-              cd "$3"
-              printf "B368_REPO_FIXTURE_NET=ISOLATED\n"
-              exec /usr/bin/setpriv --reuid="$5" --regid="$6" --clear-groups --no-new-privs /usr/bin/env -i \
-                PATH="$2/bin:/usr/bin:/bin" JAVA_HOME="$2" HOME="$3/home" LC_ALL=C.UTF-8 GRADLE_USER_HOME="$3/home" \
-                /usr/bin/timeout 100 "$1" --offline --no-daemon --no-parallel --no-build-cache --no-configuration-cache \
-                --console=plain --stacktrace --max-workers=1 --project-cache-dir "$3/cache" \
-                -Dorg.gradle.jvmargs="-Xmx256m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
-                -I "$3/fixture.init.gradle" "-Pb368RepoFixture=$4" :checkRepositoryContractFixture
-            ' isolated "$g" "$j" "$p/$mode" "$mode" "$uid" "$gid" >"$p/$mode.log" 2>&1 || rc=$?
-            count() { grep -Fxc -- "$1" "$p/$mode.log" || true; }
-            ok=$(count 'B368_REPO_FIXTURE_CONTRACT=PASS'); no=$(count 'B368_REPO_FIXTURE_CONTRACT=REFUSED'); ran=$(count 'B368_REPO_FIXTURE_TASK=PASS')
-            net=$(count 'B368_REPO_FIXTURE_NET=ISOLATED')
-            echo "B368_FIXTURE_CASE=$mode:$rc:$net:$ok:$no:$ran"
-            if [[ "$mode" = MATCH ]]; then
-              if [[ "$rc:$net:$ok:$no:$ran" != 0:1:1:0:1 ]]; then
-                if grep -Eq '^> Could not compile initialization script|^.*MultipleCompilationErrorsException:' "$p/$mode.log"; then echo B368_FIXTURE_CATEGORY=INIT_COMPILE; fi
-                if grep -Eq '^Caused by: (java.lang.ClassNotFoundException|java.lang.NoClassDefFoundError):' "$p/$mode.log"; then echo B368_FIXTURE_CATEGORY=CLASS_LOADING; fi
-                exit 1
-              fi
-            else
-              [[ "$rc:$net:$ok:$no:$ran" = 1:1:0:1:0 ]]
-            fi
-          done
-          echo B368_FIXTURE_COMPLETE=3
+          stage=CHECKS
+          sudo -n /usr/bin/unshare -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
+            p=$1; nodebin=$2; uid=$3; gid=$4
+            /usr/sbin/ip link set lo up
+            test "$(/usr/sbin/ip -o link | wc -l)" = 1
+            test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
+            cd "$p/src"
+            exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 DSHA_PLAYWRIGHT="$p/npm/node_modules/playwright" PLAYWRIGHT_BROWSERS_PATH="$p/browsers" DSHA_BROWSER=chromium /bin/bash -ec '\''
+              p=$1
+              test "$(id -u)" -ne 0
+              grep -Eq "^NoNewPrivs:[[:space:]]+1$" /proc/self/status
+              printf "B368_CHROMIUM_NETWORK=LOOPBACK_ONLY\n"
+              for mode in reading safe-area; do
+                case "$mode" in reading) script=tools/test-reading-position-browser.mjs; limit=300;; safe-area) script=tools/test-native-safe-area.mjs; limit=120;; esac
+                rc=0
+                /usr/bin/timeout "$limit" node "$script" >"$p/$mode.log" 2>&1 || rc=$?
+                printf "B368_CHROMIUM_CASE=%s:%d:%s\n" "$mode" "$rc" "$(sha256sum "$p/$mode.log" | cut -d" " -f1)"
+                if ((rc)); then
+                  if grep -Eq "error while loading shared libraries|Host system is missing dependencies" "$p/$mode.log"; then echo B368_CHROMIUM_REASON=OS_LIBRARIES; fi
+                  if grep -Eq "Executable doesn.t exist" "$p/$mode.log"; then echo B368_CHROMIUM_REASON=BINARY_PATH; fi
+                  if grep -Eq "AssertionError|ERR_ASSERTION" "$p/$mode.log"; then echo B368_CHROMIUM_REASON=ASSERTION; fi
+                  exit "$rc"
+                fi
+              done
+              grep -Eq "^PASS_NATIVE_SAFE_AREA:" "$p/safe-area.log"
+              /usr/bin/python3 -IB - "$p/reading.log" <<"PY"
+          import json,sys
+          from pathlib import Path
+          d=json.loads(Path(sys.argv[1]).read_text()); assert d["status"]=="PASS" and d["engine"]=="156.0.8078.4" and d["checks"]>0
+          assert d["sourceSha256"]=="268c48702fc790e249b3a82feee0a096c8fdc5e8380d5552f17f31befe6e4403"
+          print("B368_CHROMIUM_READING_CHECKS="+str(d["checks"]))
+          PY
+            '\'' check "$p"
+          ' isolate "$p" "$nodebin" "$uid" "$gid" 2>>"$out"
+          stage=RESEAL
+          [[ -z $(git -C "$p/src" status --porcelain=v1 --untracked-files=all) ]]
+          printf 'B368_CHROMIUM_NARROW=PASS\nB368_FORMAL_ADMISSION=false\n'
