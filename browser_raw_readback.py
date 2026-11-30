@@ -36,7 +36,7 @@ def inspect(report, expected_raw, code):
 
 
 def main(p, expected_raw, code):
-    from browser_host_failure import receipt
+    from browser_host_state import receipt
     path = p / 'manifest.json'
     assert path.is_file() and not path.is_symlink() and 0 < path.stat().st_size < 2**20
     report = json.loads(path.read_bytes())
