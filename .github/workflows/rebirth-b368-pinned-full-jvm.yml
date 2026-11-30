@@ -16,8 +16,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Server-requested same-origin cooldown; stop before any supply activity.
-          cooldown_epoch=1795983186
+          # repo1 cooldown from run 46499325969: conservative completion time + Retry-After (58348 s).
+          # Stop before any supply activity; elapsed does not prove availability.
+          cooldown_epoch=1796126809
           now_epoch=$(/usr/bin/date -u +%s)
           [[ "$now_epoch" =~ ^[1-9][0-9]{9}$ ]]
           if (( now_epoch < cooldown_epoch )); then
