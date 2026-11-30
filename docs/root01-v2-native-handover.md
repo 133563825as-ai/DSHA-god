@@ -1,6 +1,6 @@
 # Root-01 V2：原生 Root 交付与设置恢复
 
-状态：10 项生产调用路径已有效 RED；按当前集成基线移入历史候选的必要协议接线，已通过本轮官方规范化与关联定向 GREEN，等待去最终门控负控和完整 Source。不是完整 Root 安全验收，也不是当前真机结果。
+状态：本阶段原生接线已通过有效 RED、定向 GREEN、去最终门控负控和完整 Source；准备以 Draft PR 交付。不是完整 Root 安全验收，也不是当前真机结果。
 
 ## 本轮来源和边界
 
@@ -32,11 +32,24 @@
 | 外接原生 | argv、adb session、adb steps 等待期间 Root 关闭再开启 |
 | 短信 | 关闭短信授权；短信关闭再开启 |
 
-## 未关闭
+## 本阶段回归与审查
 
 定向 GREEN：[46279676114](https://github.com/133563825as-ai/DSHA-god/actions/runs/46279676114)，精确源码 b87fa6d，73 项、0 failures/errors/skips。包含生产 RootShell 的10项屏障回归及 ConfigStore、DeviceGrants、gate/wire/settings、guest计划和UI关联类；不合并到历史4545项计数。
 
 规范化 run [46279284694](https://github.com/133563825as-ai/DSHA-god/actions/runs/46279284694) 全任务成功。工件已逐文件审阅：新增虚拟屏测试的排版及对应 launcher 描述符更新，runtimeId 为 `3a6f9ac29efa3da51f3319e650ca531b3d975b8df68b17a87d41ba9347aeb399`。它不是 APK 全字节身份，后续验收仍须绑定 commit、APK SHA256 与证书。
+
+以下结果绑定生产源码提交 `f1cda4b6333fadf759ad23d0dd4fbeb8aa87d743`，2026-11-30 核验；后续纯文档提交不改变该源码身份。
+
+| 检查 | 实际结果与凭据 |
+| --- | --- |
+| 完整 Source，attempt 2 | [46280154771](https://github.com/133563825as-ai/DSHA-god/actions/runs/46280154771)：五个任务全部成功；源码模式 JVM 4547 项，失败、错误、跳过均为 0；宿主 100 个入口全部 PASS |
+| 原生接线负控，attempt 2 | [46280150554](https://github.com/133563825as-ai/DSHA-god/actions/runs/46280150554)：仅 runner 临时副本移除普通/虚拟屏最终门控，10 项中准确命中预期 7 项失败，0 errors/skips；3 项外接场景仍通过，校验器 PASS |
+| 文档检查 | [46280158716](https://github.com/133563825as-ai/DSHA-god/actions/runs/46280158716)：成功；后续文档修改另行检查 |
+| 独立 AI 逐行审查 | 全部原始 diff、规范化产物及截至 f1cda4b 的增量均为本阶段范围内 APPROVE；不是维护者批准、合并或发布批准 |
+
+负控不返回修改后的 Java 或 APK，不用于设备安装。负控工具目前没有强制 CI 环境守卫，只能按本轮流程在云端临时副本显式使用；增加环境守卫留作后续小项。以上不包含 APK 构建、签名或当前真机验收。
+
+## 未关闭
 
 外接业务的 TARGET_LOCK、单请求取消和 bridge/Web 生命周期仍由不同 owner 控制，现有 BooleanSupplier 不构成统一提交协议，F01 仍开放。
 外接 supplier 在 Root gate 内仍会进入 TARGET_LOCK；外接目标的 commit 在该目标锁内执行，所以目标磁盘阻塞可能间接阻塞 Root gate 与全局撤权。不得将普通 Root/SMS 自身的锁外保存测试扩写到此外接场景。

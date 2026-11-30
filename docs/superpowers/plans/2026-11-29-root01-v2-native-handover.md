@@ -15,7 +15,7 @@
 - 目标仍为 DSHA-god / integration/sprout，当前远端 8870fd7cc2b3429ae4cf25a1eaf5756f35ce29b9。
 - 不修改策略默认权限；新会话 Root 关闭、Strict，落盘失败不授权；保持历史偏好键名。
 - 暂存或等待不得执行业务命令；匹配 nonce 后仍需最终确认与 EOF。
-- 磁盘保存和回执等待在最终提交锁外；提交后的异常为 UNKNOWN，不重放。
+- 本轮 Root/SMS 自身的磁盘保存和暂存回执等待在最终提交锁外；外接 supplier 仍可能因 TARGET_LOCK 内保存而间接阻塞 Root gate，属于未关闭的 F01。提交后的异常为 UNKNOWN，不重放。
 - 保留既有 broker、CI 缓存补丁及本轮工作；不整树覆盖旧候选，不恢复旧证据为当前 PASS。
 - util 无 Android import；所有新 Java 源在格式清单登记；生成文件仅由官方生成器校验。
 
@@ -38,18 +38,18 @@
 
 Files: RootShell.java、RootShellMain.java、HttpShellService.java、core/ConfigStore.java、core/DeviceGrants.java、util/RootRequestGate.java、RootRequestWire.java、RootSettingsAuthority.java；设置 UI 两入口与四条保存状态文案。
 
-- [ ] 逐项对齐旧候选这些路径与当前基线，确认当前路径未含其他人新改动。
-- [ ] 加入 RootRequestGate / Wire 和 RootSettingsAuthority，接入普通、虚拟屏及外接三类原生请求；明确外接仍存在 F01 owner 间窗口。
-- [ ] Root 与短信变更失效旧许可；保存失败关闭，UI 保存异步并读回有效状态。
-- [ ] guest 的 devicePlan 查询使用有效会话 Root 授权，而非旧磁盘 true；不宣称 guest 派发已具跨进程撤销绑定。
-- [ ] 恢复关联 gate / wire / settings / ConfigStore / DeviceGrants / UI / devicePlan 测试，验证正向、异常和 ABA。
+- [x] 逐项对齐旧候选这些路径与当前基线，确认当前路径未含其他人新改动。
+- [x] 加入 RootRequestGate / Wire 和 RootSettingsAuthority，接入普通、虚拟屏及外接三类原生请求；明确外接仍存在 F01 owner 间窗口。
+- [x] Root 与短信变更失效旧许可；保存失败关闭，UI 保存异步并读回有效状态。
+- [x] guest 的 devicePlan 查询使用有效会话 Root 授权，而非旧磁盘 true；不宣称 guest 派发已具跨进程撤销绑定。
+- [x] 恢复关联 gate / wire / settings / ConfigStore / DeviceGrants / UI / devicePlan 测试，验证正向、异常和 ABA。
 
 ## Task 3：规范化、负控与交付证据
 
-- [ ] 云端规范化所有本阶段 Java 和官方描述符，完整检查工件差异后应用。
-- [ ] 定向用例 GREEN；去掉普通 / 虚拟屏最终 gate 的临时副本负控应命中对应测试。
-- [ ] 最终 Source 五任务、文档检查和已有 15 项 broker 回归通过；区分源码、构建和真机。
-- [ ] 独立逐行审查全部本阶段 diff，处理重要问题，更新活跃声明与阶段记录。
+- [x] 云端规范化所有本阶段 Java 和官方描述符，完整检查工件差异后应用。
+- [x] 定向用例 GREEN；去掉普通 / 虚拟屏最终 gate 的临时副本负控应命中对应测试。
+- [x] 最终 Source 五任务、文档检查和已有 15 项 broker 回归通过；区分源码、构建和真机。
+- [x] 独立逐行审查全部本阶段 diff，处理重要问题，更新活跃声明与阶段记录。
 
 ## 尚未关闭
 
