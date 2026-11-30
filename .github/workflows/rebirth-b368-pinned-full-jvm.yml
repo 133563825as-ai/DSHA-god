@@ -84,7 +84,7 @@ jobs:
           [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
           stage=WORKER_PINS
           [[ $(sha256sum "$p/online_b368_compile_guard.init.gradle" | cut -d' ' -f1) = 30bddc695b6be69e4964fc1b2ef5ec90fa1c23ba5516a69e06ad13cd2eae5b2d ]]
-          [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = 2e101b45eeda859f4e6d8fa5586d901c4b10be4a269706b2637011085f6b4990 ]]
+          [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = b831963420c68b4e8f5f041d24ac676a15e7723cdf588b25dc803f4434105da1 ]]
           [[ $(sha256sum "$p/PatchGradleTransport.java" | cut -d' ' -f1) = 24fc21265f625139e04f443823a5b657fdcd61e4af2c939e0915b341893efc8d ]]
           [[ $(sha256sum "$p/prepare_transport.py" | cut -d' ' -f1) = e307221b896c92c3c12b6de28e79046811f83e96b905f90769602c5aa0dd8b99 ]]
           [[ $(sha256sum "$p/online_b368_jvm_supply.init.gradle" | cut -d' ' -f1) = 79999bb2889f6b2edc504bd954347271232b60c755f0ecaac4e1ded98feb2d82 ]]
@@ -252,9 +252,9 @@ jobs:
           }
           emit_net_stop() {
             if [[ -f "$p/net.stop" ]]; then
-              grep -Ex 'B368_NET_STOP=(429:([0-9]{1,6}|missing|invalid|over_7d):(CENTRAL|GOOGLE|PLUGIN_PORTAL|JITPACK|MOZILLA)|REDIRECT:3[0-9]{2}|HTTP:[1-5][0-9]{2}|ORIGIN|METHOD|TRANSPORT|RECEIPT_IO)' "$p/net.stop"
+              grep -Ex 'B368_NET_STOP=(429:([0-9]{1,6}|missing|invalid|over_7d):(CENTRAL|GOOGLE|PLUGIN_PORTAL|JITPACK|MOZILLA)|REDIRECT:3[0-9]{2}:(CENTRAL|GOOGLE|PLUGIN_PORTAL|JITPACK|MOZILLA)|HTTP:[1-5][0-9]{2}|ORIGIN|METHOD|TRANSPORT|RECEIPT_IO)' "$p/net.stop"
               (( rc != 0 ))
-              if grep -q '^B368_NET_STOP=429:' "$p/net.stop"; then
+              if grep -Eq '^B368_NET_STOP=(429|REDIRECT):' "$p/net.stop"; then
                 env -i PATH=/usr/bin:/bin /usr/bin/python3 -sB "$p/online_b368_full_jvm_diagnostics.py" --stop-target "$p/net.stop.private-target" "$p/receiver/gradle/verification-metadata.xml" 2>>"$out" || echo B368_NET_LOCKED_TARGET=REFUSED
               fi
             fi

@@ -93,7 +93,8 @@ public final class B368WireGuard extends HttpRequestExecutor {
                 throw error;
             }
             int status = response.getStatusLine().getStatusCode();
-            if (status == 429) {
+            boolean redirect = status >= 300 && status < 400 && status != 304;
+            if (status == 429 || redirect) {
                 String receipt = System.getProperty("b368.wire.guard.stop");
                 if (receipt != null) {
                     try {
@@ -103,9 +104,8 @@ public final class B368WireGuard extends HttpRequestExecutor {
                         // The bounded status is still authoritative; absence of optional detail is not a new request.
                     }
                 }
+                if (redirect) halt(74, "B368_NET_STOP=REDIRECT:" + status + ":" + origin);
                 halt(73, "B368_NET_STOP=429:" + retryAfter(response.getHeaders("Retry-After")) + ":" + origin);
-            } else if (status >= 300 && status < 400 && status != 304) {
-                halt(74, "B368_NET_STOP=REDIRECT:" + status);
             } else if (status == 401 || status == 403 || status == 407 || status >= 500) {
                 halt(74, "B368_NET_STOP=HTTP:" + status);
             }
