@@ -77,12 +77,13 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-            for f in online_b368_compile_guard.init.gradle online_b368_compile_diagnostics.py baseline-runtime-descriptor.json online_b368_jvm_supply.init.gradle online_b368_full_jvm_diagnostics.py B368WireGuard.java PatchGradleTransport.java prepare_transport.py robo_supply_once.py robo_supply_receipt.py online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_full_jvm.py online_b368_jvm_failure_readback.py online_b368_jvm_x64_fixture.py; do
+            for f in online_b368_compile_guard.init.gradle online_b368_compile_diagnostics.py baseline-runtime-descriptor.json online_b368_jvm_supply.init.gradle online_b368_full_jvm_diagnostics.py B368WireGuard.java PatchGradleTransport.java prepare_transport.py robo_supply_once.py robo_supply_receipt.py online_b368_compile_supply.init.gradle online_b368_compile_monitor.py online_b368_full_jvm.py online_b368_jvm_failure_readback.py online_b368_jvm_x64_fixture.py kotlin_guard_failure.py; do
               git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"
             done
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
           [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
           stage=WORKER_PINS
+          [[ $(sha256sum "$p/kotlin_guard_failure.py" | cut -d' ' -f1) = 188d2df842b0135ac1336c77dc66c337b6592979f5f82ee4a87391ba634c1a60 ]]
           [[ $(sha256sum "$p/online_b368_compile_guard.init.gradle" | cut -d' ' -f1) = 30bddc695b6be69e4964fc1b2ef5ec90fa1c23ba5516a69e06ad13cd2eae5b2d ]]
           [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = db8ee0765cee1f445bed4f0bdc32a466398a2bf8f98701fe47261e3b833d931c ]]
           [[ $(sha256sum "$p/PatchGradleTransport.java" | cut -d' ' -f1) = 24fc21265f625139e04f443823a5b657fdcd61e4af2c939e0915b341893efc8d ]]
@@ -94,7 +95,7 @@ jobs:
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/robo_supply_once.py" | cut -d' ' -f1) = 1f5c3debd4f13441f9c4a8471d57932178fcabfea32efc31925a5dbceeb27df7 ]]
           [[ $(sha256sum "$p/robo_supply_receipt.py" | cut -d' ' -f1) = e86d7b7c2e3ae7733b21579cf3cee9985ff4939a42bd236927f012dcbd8ba71c ]]
-          [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = 9c725250f2efce37a2b8c693991d94c9f0785ac4e1cb0586921e0b0a18174c1f ]]
+          [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = f571800d46fe0eea5bdef2d6d35c1666ce40273aee6871134d29350b7da02e31 ]]
           [[ $(sha256sum "$p/online_b368_compile_monitor.py" | cut -d' ' -f1) = f17b38bbd26b3d7ff72a5e72a9d5a49abf5d85f43428672682a2ff3bcd84d18b ]]
           [[ $(sha256sum "$p/online_b368_full_jvm.py" | cut -d' ' -f1) = b2ea2bf1ebbfba930935790a53bad84420d7703c82c570604fce805ed4dd7687 ]]
           [[ $(sha256sum "$p/online_b368_jvm_failure_readback.py" | cut -d' ' -f1) = b9186070635991f078ae3975295e61aadc48d57490729f867d556a34375ecc0c ]]
@@ -235,6 +236,7 @@ jobs:
           phase,path=sys.argv[1:]; t=Path(path).read_text(errors='replace')
           result={'GOOGLE':r"Could not (?:GET|HEAD|get resource)[^\n]+https://dl\.google\.com/",
                   'CENTRAL':r"Could not (?:GET|HEAD|get resource)[^\n]+https://repo\.maven\.apache\.org/",
+                  'CENTRAL_MIRROR':r"Could not (?:GET|HEAD|get resource)[^\n]+https://(?:maven-central\.storage-download\.googleapis\.com/maven2/|storage-download\.googleapis\.com/maven-central/maven2/)",
                   'HTTP_403':r'(?:status code|HTTP)[ :]+403\b','HTTP_429':r'(?:status code|HTTP)[ :]+429\b',
                   'HTTP_5XX':r'(?:status code|HTTP)[ :]+5\d\d\b','TLS':r'(?i)PKIX|handshake|peer not authenticated',
                   'TIMEOUT':r'(?i)timed out|timeout'}
@@ -282,12 +284,18 @@ jobs:
               "$gg" "${online[@]}" -Dorg.gradle.internal.repository.max.tentatives=1 --project-cache-dir "$p/p-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368MirrorKotlin >"$p/$m.supply.log" 2>&1 || rc=$?
             printf 'B368_COMPILE_SUPPLY=%s:%s\n' "$m" "$rc"
             emit_net_stop
-            if (( rc )); then reason "$m" "$p/$m.supply.log"; exit "$rc"; fi
+            if (( rc )); then
+              env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/kotlin_guard_failure.py" "$p/$m.supply.log" 2>>"$out" || echo B368_KOTLIN_LOCAL_STOP=READ_REFUSED
+              reason "$m" "$p/$m.supply.log"; exit "$rc"
+            fi
           done
-          stage=KOTLIN_MIRROR_OFFLINE
+          stage=KOTLIN_ONLINE_REPORT
+          [[ -s "$p/kotlin.supply.json" ]]
+          stage=KOTLIN_CACHE_EXPORT
           mkdir "$p/probe-home"
           [[ -d "$p/producer-home/caches/modules-2" && ! -d "$p/receiver/app/build" ]]
           cp -a "$p/producer-home/caches/modules-2" "$p/ro/"
+          stage=KOTLIN_MIRROR_OFFLINE
           sudo -n /usr/bin/unshare -nm --propagation private /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
             p=$1; j=$2; g=$3; uid=$4; gid=$5; shift 5
             /usr/sbin/ip link set lo up
@@ -303,7 +311,10 @@ jobs:
               DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/probe-home" GRADLE_RO_DEP_CACHE="$p/ro" \
               B368_ORIGIN_MODE=kotlin B368_ORIGIN_REPORT="$p/kotlin.offline.json" \
               "$g" "$@" --offline --project-cache-dir "$p/probe-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368MirrorKotlin
-          ' offline "$p" "$j" "$g" "$uid" "$gid" "${opts[@]}" >"$p/kotlin.offline.log" 2>&1 || { rc=$?; reason debug-offline "$p/kotlin.offline.log"; exit "$rc"; }
+          ' offline "$p" "$j" "$g" "$uid" "$gid" "${opts[@]}" >"$p/kotlin.offline.log" 2>&1 || { rc=$?; env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/kotlin_guard_failure.py" "$p/kotlin.offline.log" 2>>"$out" || echo B368_KOTLIN_LOCAL_STOP=READ_REFUSED; reason debug-offline "$p/kotlin.offline.log"; exit "$rc"; }
+          stage=KOTLIN_OFFLINE_REPORT
+          [[ -s "$p/kotlin.offline.json" ]]
+          stage=KOTLIN_COMPARE
           /usr/bin/python3 -IB - "$p/kotlin.supply.json" "$p/kotlin.offline.json" "$p/receiver/gradle/verification-metadata.xml" 2>>"$out" <<'PY'
           import hashlib,json,sys
           from pathlib import Path

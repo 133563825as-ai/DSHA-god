@@ -38,6 +38,7 @@ gradle.settingsEvaluated { st ->
     need(r.repositories.findByName('CentralMirrorB368')?.url?.toString()==mirror, 'MIRROR_IDENTITY')
     need(st.pluginManagement.repositories.collect { it.url.toString().replaceFirst('/+$','') }==['https://dl.google.com/dl/android/maven2',mirror.replaceFirst('/+$',''),'https://plugins.gradle.org/m2'], 'PLUGIN_REPOSITORIES')
     need(sha(new File(st.settingsDir,'build.gradle'))=='432b0301169834de52e5995fdc5f712a964af7d2d2daac6f80f6f91eed678bf2', 'MIRROR_BUILD_SOURCE')
+    println 'B368_KOTLIN_BOUNDARY=SETTINGS_OK'
 }
 gradle.beforeProject { app ->
     if (app.path==':app') app.pluginManager.withPlugin('com.android.application') {
@@ -47,6 +48,7 @@ gradle.beforeProject { app ->
 }
 gradle.projectsEvaluated {
     need(gradle.rootProject.buildscript.repositories.collect { it.url.toString().replaceFirst('/+$','') }==['https://dl.google.com/dl/android/maven2',mirror.replaceFirst('/+$',''),'https://plugins.gradle.org/m2'], 'BUILDSCRIPT_REPOSITORIES')
+    println 'B368_KOTLIN_BOUNDARY=ROOT_BUILDSCRIPT_OK'
     def app=gradle.rootProject.project(':app')
     app.tasks.register('probeB368MirrorKotlin') {
         doLast {
@@ -72,7 +74,11 @@ gradle.projectsEvaluated {
                 need(tools[cname].any { it.gav==(cname=='kotlinBuildToolsApiClasspath' ? 'org.jetbrains.kotlin:kotlin-build-tools-impl:2.2.10' : 'org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.10') }, 'KOTLIN_TOOL_IDENTITY')
             }
             new File(report).text=JsonOutput.toJson([mode:mode,configurations:tools,offline:s.offline])+'\n'
+            println 'B368_KOTLIN_BOUNDARY=ARTIFACTS_OK'
         }
     }
 }
-gradle.taskGraph.whenReady { graph -> need(graph.allTasks*.path==[task], 'TASK_GRAPH') }
+gradle.taskGraph.whenReady { graph ->
+    need(graph.allTasks*.path==[task], 'TASK_GRAPH')
+    println 'B368_KOTLIN_BOUNDARY=TASK_GRAPH_OK'
+}
