@@ -58,7 +58,16 @@ gradle.beforeProject { app ->
     }
 }
 gradle.projectsEvaluated {
-    need(gradle.rootProject.buildscript.repositories.collect { it.url.toString().replaceFirst('/+$','') }==['https://dl.google.com/dl/android/maven2',mirror.replaceFirst('/+$',''),'https://plugins.gradle.org/m2'], 'BUILDSCRIPT_REPOSITORIES')
+    println 'B368_KOTLIN_BOUNDARY=PROJECTS_EVALUATED_ENTER'
+    try {
+        need(gradle.rootProject.buildscript.repositories.collect { it.url.toString().replaceFirst('/+$','') }==['https://dl.google.com/dl/android/maven2',mirror.replaceFirst('/+$',''),'https://plugins.gradle.org/m2'], 'BUILDSCRIPT_REPOSITORIES')
+    } catch (groovy.lang.MissingPropertyException failure) {
+        def label = ['gradle':'GRADLE','rootProject':'ROOT_PROJECT','buildscript':'BUILDSCRIPT',
+                     'repositories':'REPOSITORIES','url':'REPOSITORY_URL'].get(failure.getProperty(), 'OTHER')
+        def receiver = failure.getType()?.getName() == 'org.gradle.plugin.use.internal.PluginArtifactRepository' ? 'PLUGIN_WRAPPER' : 'OTHER_RECEIVER'
+        println "B368_KOTLIN_PROPERTY=BUILDSCRIPT_CHECK:${label}:${receiver}"
+        throw failure
+    }
     println 'B368_KOTLIN_BOUNDARY=ROOT_BUILDSCRIPT_OK'
     def app=gradle.rootProject.project(':app')
     app.tasks.register('probeB368MirrorKotlin') {
