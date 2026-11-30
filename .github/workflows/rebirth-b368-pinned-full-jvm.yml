@@ -45,7 +45,12 @@ jobs:
           [[ $(sha256sum "$p/npm/package.json" | cut -d' ' -f1) == d3ffea863eca55fe064f4791be840f7990491f75328fc5ea8d2c010c2f2d9976 ]]
           [[ $(sha256sum "$p/npm/package-lock.json" | cut -d' ' -f1) == 95f099e845267e98054d8895fcb3bf46eb4c022893b8e8531106a64cca6d35bc ]]
           cd "$p/npm"
-          env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" npm_config_userconfig=/dev/null npm_config_globalconfig=/dev/null npm_config_cache="$p/npm-cache" npm_config_fetch_retries=0 npm_config_update_notifier=false PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --ignore-scripts --no-audit --no-fund >>"$out" 2>&1
+          : > "$p/home/user.npmrc"; : > "$p/home/global.npmrc"
+          env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" npm_config_userconfig="$p/home/user.npmrc" npm_config_globalconfig="$p/home/global.npmrc" npm_config_cache="$p/npm-cache" npm_config_fetch_retries=0 npm_config_update_notifier=false PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm ci --ignore-scripts --no-audit --no-fund >>"$out" 2>&1 || {
+            rc=$?; if grep -Fq 'double-loading config' "$out"; then echo B368_CHROMIUM_REASON=NPM_CONFIG_COLLISION; fi
+            if grep -Eq 'E429|HTTP 429' "$out"; then echo B368_CHROMIUM_REASON=NPM_HTTP_429; fi
+            exit "$rc"
+          }
           stage=CHROMIUM_BINARY
           env -i PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" PLAYWRIGHT_BROWSERS_PATH="$p/browsers" PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=45000 /usr/bin/timeout 180 "$nodebin/node" "$p/npm/node_modules/playwright/cli.js" install chromium --only-shell >>"$out" 2>&1
           shell="$p/browsers/chromium_headless_shell-1248/chrome-headless-shell-linux64/chrome-headless-shell"
