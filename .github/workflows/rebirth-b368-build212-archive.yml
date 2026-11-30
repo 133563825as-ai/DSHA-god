@@ -1,18 +1,18 @@
-name: Rebirth b368 isolated native host Chromium checks
+name: Rebirth b368 isolated managed and JDK browser checks
 on:
   push:
-    branches: [validate/rebirth-b368-chromium-native-host]
+    branches: [validate/rebirth-b368-chromium-managed-jdk]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-native-host' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-managed-jdk' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Run four frozen Chromium native host checks with sealed inputs
+      - name: Run two frozen Chromium checks with managed and JDK inputs
         shell: bash
         run: |
           set -euo pipefail
@@ -75,7 +75,7 @@ jobs:
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4cf14ffd0d773246b8f6f96d280477606610828ede9a6c893ee95f931420d98f ]]
           [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
-          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = d86c889c8c91d7b5989c3a89f726ba630be11bf9e265369c928656b98a90a041 ]]
+          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = 23b1f0fbd02ad92eb566e97b471a9df736b377ed5db22937612017daaf70d8c7 ]]
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
@@ -164,6 +164,12 @@ jobs:
               exit 1
             fi
           done
+          stage=JDK_PUBLIC_SUPPLY
+          j="$p/jdk-17.0.21+9"
+          env -i PATH=/usr/bin:/bin HOME="$p/home" curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-redirs 4 --max-filesize 193594705 --max-time 220 --output "$p/jdk.tgz" 'https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21%2B9/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21_9.tar.gz' >>"$out" 2>&1
+          [[ $(stat -c %s "$p/jdk.tgz") = 193594705 && $(sha256sum "$p/jdk.tgz" | cut -d' ' -f1) = 8b9b611d917e3dfd8419d3566b5949226f69b052fed7e109c1368add1dfe8711 ]]
+          tar -xzf "$p/jdk.tgz" -C "$p" >>"$out" 2>&1
+          [[ -x "$j/bin/java" && -x "$j/bin/javac" ]]
           stage=BROWSER_RAW_OFFLINE
           sudo -n /usr/bin/unshare -nm --propagation private /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
             p=$1; nodebin=$2; uid=$3; gid=$4
@@ -186,6 +192,13 @@ jobs:
             raw=$(/usr/bin/jq -er .raw "$store/current.json")
             test "$(realpath -e "$raw")" = "$raw"
             case "$raw" in "$store/"*) ;; *) exit 1;; esac
+            managed=$(/usr/bin/jq -er .managed "$store/current.json")
+            test "$(realpath -e "$managed")" = "$managed"
+            case "$managed" in "$store/"*) ;; *) exit 1;; esac
+            test "$managed" != "$raw"
+            j="$p/jdk-17.0.21+9"
+            test "$(as_runner "$j/bin/javac" -version)" = "javac 17.0.21"
+            printf "B368_BROWSER_JDK=17.0.21:PINNED_ARCHIVE\n"
             cd "$p/receiver"
             react="$p/receiver/app/build/browser-react-reference"
             test ! -e "$react"
@@ -198,11 +211,11 @@ jobs:
             printf "B368_REACT_REFERENCE=18.3.1:2:OFFLINE_VERIFIED\n"
             rc=0
             as_runner /usr/bin/python3 -sB tools/run-host-tests.py --stage runtime \
-              --node "$nodebin/node" --raw "$raw" --playwright "$p/npm/node_modules/playwright" \
+              --node "$nodebin/node" --raw "$raw" --managed "$managed" --jdk "$j" --playwright "$p/npm/node_modules/playwright" \
               --browsers-path "$p/browsers" --browser-engine chromium --output "$p/browser-report" \
-              --only test-host-browser.mjs --only test-web-ready-host.mjs --only test-welcome-notice-recovery-host.mjs --only test-plugin-management-probe.mjs >"$p/browser-runner.log" 2>&1 || rc=$?
+              --only test-welcome-notice.mjs --only test-deepseek-account-requests.mjs >"$p/browser-runner.log" 2>&1 || rc=$?
             printf "B368_BROWSER_RAW_RUNNER_EXIT=%d\n" "$rc"
-            as_runner /usr/bin/python3 -IB "$p/browser_raw_readback.py" "$p/browser-report" "$raw" "$rc"
+            as_runner /usr/bin/python3 -IB "$p/browser_raw_readback.py" "$p/browser-report" "$raw" "$managed" "$rc"
             as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
             printf "B368_REACT_RESEAL=PASS\n"
             exit "$rc"
