@@ -203,7 +203,14 @@ jobs:
           for k,v in result.items():
               if re.search(v,t):print(f'B368_COMPILE_REASON={phase}:{k}')
           PY
-            python3 -IB "$p/online_b368_compile_diagnostics.py" "$m" "$l" "$p/receiver/gradle/verification-metadata.xml" "$p/online_b368_compile_guard.init.gradle" 2>>"$out" || echo B368_COMPILE_DIAGNOSTICS=REFUSED
+            case "$m" in
+              jvm|debug-offline|full-jvm)
+                env -i PATH=/usr/bin:/bin /usr/bin/python3 -sB "$p/online_b368_full_jvm_diagnostics.py" "$l" "$p/receiver/gradle/verification-metadata.xml" 2>>"$out" || echo B368_JVM_FAILURE_DETAIL=REFUSED
+                ;;
+              *)
+                python3 -IB "$p/online_b368_compile_diagnostics.py" "$m" "$l" "$p/receiver/gradle/verification-metadata.xml" "$p/online_b368_compile_guard.init.gradle" 2>>"$out" || echo B368_COMPILE_DIAGNOSTICS=REFUSED
+                ;;
+            esac
           }
           retries=0
           stage=JVM_CLASSPATH_ONLINE
@@ -376,7 +383,6 @@ jobs:
           if (( rc )); then
             if [[ -s "$p/compile.log" ]]; then
               reason full-jvm "$p/compile.log"
-              env -i PATH=/usr/bin:/bin /usr/bin/python3 -sB "$p/online_b368_full_jvm_diagnostics.py" "$p/compile.log" "$p/receiver/gradle/verification-metadata.xml" 2>>"$out" || echo B368_JVM_FAILURE_DETAIL=REFUSED
               env -i PATH=/usr/bin:/bin /usr/bin/python3 -sB "$p/online_b368_jvm_failure_readback.py" "$p" 2>>"$out" || echo B368_JVM_XML_INSPECTION=REFUSED
             fi
             exit "$rc"

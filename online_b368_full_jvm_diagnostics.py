@@ -7,6 +7,7 @@ from online_b368_compile_diagnostics import GAV, TOKEN, locked, summarize
 
 TASKS = {
     ':verifyDshaBuildConventions', ':app:testStandardDebugUnitTest',
+    ':app:probeB368JvmDependencyFiles',
     ':app:compileStandardDebugUnitTestJavaWithJavac', ':app:compileStandardDebugUnitTestKotlin',
     ':app:compileStandardDebugJavaWithJavac', ':app:compileStandardDebugKotlin',
     ':app:processStandardDebugResources', ':app:processStandardDebugUnitTestResources',
