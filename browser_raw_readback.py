@@ -5,10 +5,8 @@ import re
 import sys
 
 CASES = {
-    'tools/test-chat-render-performance.mjs': 'chat-render-performance',
-    'tools/test-rc1-browser-behavior.mjs': 'browser-behavior',
-    'tools/test-web-file-actions.mjs': 'web-file-actions',
-    'tools/test-native-ime-hero.mjs': 'native-ime-hero',
+    'tools/test-recovery-profile-boot.mjs': 'recovery-profile',
+    'tools/test-browser-origin-restore.mjs': 'origin-restore',
 }
 RAW = '8757b481e9a399967d5f5681f4c102202a3902554804184d275a55fbd1bed41d'
 
