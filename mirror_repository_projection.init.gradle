@@ -13,7 +13,10 @@ final class B368MirrorProjection {
     static final String PORTAL = 'https://plugins.gradle.org/m2'
 
     static void require(boolean value, String code) {
-        if (!value) throw new GradleException('B368_MIRROR_PROJECTION_REFUSED:' + code)
+        if (!value) {
+            println "B368_MIRROR_PROJECTION_GUARD=${code}"
+            throw new GradleException('B368_MIRROR_PROJECTION_REFUSED:' + code)
+        }
     }
 
     static boolean pinned(File file, String expected) {
