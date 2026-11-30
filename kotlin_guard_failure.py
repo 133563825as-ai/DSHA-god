@@ -8,7 +8,6 @@ GUARDS = frozenset({'BOUND_MODE', 'INVOCATION', 'SOURCE_PINS', 'PROJECT_REPOSITO
     'BUILDSCRIPT_REPOSITORIES', 'IDENTITY', 'KOTLIN_ACTUAL_TASK', 'KOTLIN_CONFIGURATION',
     'KOTLIN_ARTIFACTS', 'KOTLIN_REPOSITORY', 'KOTLIN_TOOL_IDENTITY', 'TASK_GRAPH'})
 MILESTONES = ('SETTINGS_OK', 'PROJECTS_EVALUATED_ENTER', 'ROOT_BUILDSCRIPT_OK', 'TASK_GRAPH_OK', 'ARTIFACTS_OK')
-PROPERTY_MARKER = re.compile(r'B368_KOTLIN_PROPERTY=BUILDSCRIPT_CHECK:((?:GRADLE|ROOT_PROJECT|BUILDSCRIPT|REPOSITORIES|REPOSITORY_URL|OTHER):(?:PLUGIN_WRAPPER|OTHER_RECEIVER))')
 CAUSES = {
     'org.gradle.api.internal.artifacts.ivyservice.TypedResolveException':'RESOLUTION',
     'org.gradle.internal.resolve.ModuleVersionNotFoundException':'MODULE_NOT_FOUND',
@@ -32,10 +31,6 @@ def markers(raw):
     out = ['B368_KOTLIN_LOCAL_GUARD='+code for code in codes]
     if reached:
         out.append('B368_KOTLIN_LOCAL_BOUNDARY='+reached[-1])
-    properties = sorted({m[1] for line in lines if (m := PROPERTY_MARKER.fullmatch(line))})
-    if properties:
-        out.append('B368_KOTLIN_LOCAL_PROPERTY=BUILDSCRIPT_CHECK:' +
-                   (properties[0] if len(properties)==1 else 'CONTRADICTORY'))
     for label in ('ROOT_PROJECT','APP_PROJECT'):
         flags = [status for status in ('OK','FAIL') if f'B368_KOTLIN_PROJECT={label}:{status}' in lines]
         if len(flags)>1:
