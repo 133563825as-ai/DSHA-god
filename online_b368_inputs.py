@@ -1,6 +1,5 @@
 """b368 online input preparation/verification. Only the acquisition subcommand uses the network."""
 import base64
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -10,7 +9,6 @@ import socket
 import subprocess as sp
 import sys
 import tarfile
-import time
 import urllib.error
 import urllib.request
 
@@ -63,35 +61,48 @@ def acquire(p,cpu='arm64',src=None):
         request=urllib.request.Request(url,headers={'Accept-Encoding':'identity'})
         partial=dest.with_name(dest.name+'.part')
         assert not dest.exists()
-        for attempt in range(2):
-            with partial.open('xb') as f:
-                try:
-                    with opener.open(request,timeout=25) as r:
-                        assert r.status==200 and r.url==url and r.headers.get('Content-Encoding','identity')=='identity'
-                        h=hashlib.sha512(); total=0
-                        while chunk:=r.read(1024*1024):
-                            total+=len(chunk);assert total<=48080284;h.update(chunk);f.write(chunk)
-                        assert h.digest()==raw and total>0
-                except (TimeoutError, urllib.error.URLError) as error:
-                    timed_out=isinstance(error,TimeoutError) or (type(error) is urllib.error.URLError and isinstance(error.reason,TimeoutError))
-                    if not timed_out or attempt:
-                        raise
-                else:
-                    f.close()
-                    os.link(partial,dest)
-                    partial.unlink()
-                    return total
-            partial.unlink()
-            time.sleep(3)
-        raise AssertionError('unreachable')
+        with partial.open('xb') as f, opener.open(request,timeout=25) as r:
+            assert r.status==200 and r.url==url and r.headers.get('Content-Encoding','identity')=='identity'
+            h=hashlib.sha512(); total=0
+            while chunk:=r.read(1024*1024):
+                total+=len(chunk);assert total<=48080284;h.update(chunk);f.write(chunk)
+            assert h.digest()==raw and total>0
+        os.link(partial,dest)
+        partial.unlink()
+        return total
     def classify(item):
         try:return ('OK',get(item))
-        except urllib.error.HTTPError as x:return ('HTTP_'+str(x.code) if x.code in (302,403,404,429,500,502,503,504) else 'HTTP_OTHER',0)
+        except urllib.error.HTTPError as x:
+            if x.code==429:
+                from datetime import datetime, timezone
+                from email.utils import parsedate_to_datetime
+                values=x.headers.get_all('Retry-After') or []
+                value='missing' if not values else 'invalid'
+                if len(values)==1 and len(values[0])<=64:
+                    raw=values[0].strip()
+                    try:
+                        if re.fullmatch(r'[0-9]{1,12}',raw):
+                            seconds=int(raw)
+                        else:
+                            until=parsedate_to_datetime(raw)
+                            if until.tzinfo is None: raise ValueError
+                            now=datetime.now(timezone.utc)
+                            seconds=max(0,int((until-now).total_seconds())+1)
+                        value=str(seconds) if seconds<=604800 else 'over_7d'
+                    except (TypeError,ValueError,OverflowError):
+                        pass
+                print('B368_NPM_RETRY_AFTER='+value,flush=True)
+            return ('HTTP_'+str(x.code) if x.code in (302,403,404,429,500,502,503,504) else 'HTTP_OTHER',0)
         except urllib.error.URLError:return ('TRANSPORT',0)
         except TimeoutError:return ('TIMEOUT',0)
         except AssertionError:return ('RESPONSE_OR_SRI',0)
         except (OSError, ValueError):return ('LOCAL_OR_FORMAT',0)
-    with ThreadPoolExecutor(max_workers=6) as e:out=list(e.map(classify,registry.items()))
+    out=[]
+    for item in registry.items():
+        outcome=classify(item)
+        out.append(outcome)
+        if outcome[0] != 'OK':
+            break
     from collections import Counter
     codes=Counter(k for k,n in out); total=sum(n for k,n in out)
     (p/'npm-status').write_text(''.join('B368_NPM_'+k+'='+str(v)+'\n' for k,v in sorted(codes.items())),encoding='ascii')
