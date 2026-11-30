@@ -1,4 +1,5 @@
 """Check original host-runner results; publish only fixed case IDs and log digests."""
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -6,7 +7,6 @@ import sys
 
 CASES = {
     'tools/test-web-ready-host.mjs': 'web-ready-host',
-    'tools/test-welcome-notice-recovery-host.mjs': 'welcome-notice-recovery-host',
 }
 RAW = '8757b481e9a399967d5f5681f4c102202a3902554804184d275a55fbd1bed41d'
 
@@ -36,14 +36,16 @@ def inspect(report, expected_raw, code):
 
 
 def main(p, expected_raw, code):
-    from browser_host_state import receipt
+    from browser_host_state import read_owned
+    from web_ready_checkpoint import reached
     path = p / 'manifest.json'
     assert path.is_file() and not path.is_symlink() and 0 < path.stat().st_size < 2**20
     report = json.loads(path.read_bytes())
     markers = inspect(report, expected_raw, code)
-    for row in report['tests']:
-        if row['status'] == 'FAILED' and row.get('exitCode') is not None:
-            markers.append(receipt(Path.cwd(), p, CASES[row['path']], row['logSha256']))
+    row, = report['tests']
+    log = read_owned(p/'test-web-ready-host.mjs.log', 2**20)
+    assert hashlib.sha256(log).hexdigest() == row['logSha256']
+    markers.append('B368_WEB_READY_LAST_STEP='+reached(log, row['status']=='PASS'))
     print(*markers, sep='\n')
 
 

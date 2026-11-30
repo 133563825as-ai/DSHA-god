@@ -1,18 +1,18 @@
 name: Rebirth b368 frozen Chromium host failure sites
 on:
   push:
-    branches: [validate/rebirth-b368-chromium-host-state]
+    branches: [validate/rebirth-b368-web-ready-checkpoints]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-chromium-host-state' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-web-ready-checkpoints' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Project private artifacts from two unchanged Chromium Host failures
+      - name: Observe ordered checkpoints in a private Web-ready diagnostic copy
         shell: bash
         run: |
           set -euo pipefail
@@ -68,15 +68,16 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-              for f in browser_raw_readback.py online_b368_jvm_x64_fixture.py browser_host_state.py; do git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"; done
+              for f in browser_raw_readback.py online_b368_jvm_x64_fixture.py browser_host_state.py web_ready_checkpoint.py; do git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"; done
              git -C "$1/worker" show FETCH_HEAD:baseline-runtime-descriptor.json > "$1/baseline-runtime-descriptor.json"
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
           [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4cf14ffd0d773246b8f6f96d280477606610828ede9a6c893ee95f931420d98f ]]
           [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
-          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = 4af1d4c27e27d2cdb66e0a0896a4729bfd8faa35466e60db82e6d426fec53ab3 ]]
+          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = 4ea8d007298647fec750a84eaeffccb4c81ec70385e9121e535eaccb2b010c36 ]]
           [[ $(sha256sum "$p/browser_host_state.py" | cut -d' ' -f1) = 464cb566b15e38d8cf745e2502f399d445b9d4cce61e15bf37db99fd29d74e58 ]]
+          [[ $(sha256sum "$p/web_ready_checkpoint.py" | cut -d' ' -f1) = 189f36215136583345045a61790c970535ac28d53c3f9657f690a857f18d2e3f ]]
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
@@ -197,11 +198,27 @@ jobs:
             mount -o remount,bind,ro,nosuid,nodev "$react"
             as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
             printf "B368_REACT_REFERENCE=18.3.1:2:OFFLINE_VERIFIED\n"
+            src="$p/receiver/tools/test-web-ready-host.mjs"
+            diag="$p/test-web-ready-observer.mjs"
+            pin=21f11615f38f9b9a4dedb3c9337050babd827eb6c8ffe5b16fec1b14eee0df1b
+            test "$(realpath -e "$src")" = "$src"
+            as_runner /usr/bin/python3 -IB "$p/web_ready_checkpoint.py" "$src" "$diag" >"$p/diagnostic-copy.sha"
+            as_runner "$nodebin/node" --check "$diag"
+            mount --bind "$diag" "$src"
+            mount -o remount,bind,ro,nosuid,nodev "$src"
+            test "$src" -ef "$diag"
+            printf "B368_WEB_READY_DIAGNOSTIC_COPY=CHECKPOINTS_ONLY\n"
             rc=0
             as_runner /usr/bin/python3 -sB tools/run-host-tests.py --stage runtime \
               --node "$nodebin/node" --raw "$raw" --playwright "$p/npm/node_modules/playwright" \
               --browsers-path "$p/browsers" --browser-engine chromium --output "$p/browser-report" \
-              --only test-web-ready-host.mjs --only test-welcome-notice-recovery-host.mjs >"$p/browser-runner.log" 2>&1 || rc=$?
+              --only test-web-ready-host.mjs >"$p/browser-runner.log" 2>&1 || rc=$?
+            umount -- "$src"
+            read -r original _ < <(sha256sum -- "$src")
+            test "$original" = "$pin"
+            if test "$src" -ef "$diag"; then exit 1; fi
+            test -z "$(as_runner /usr/bin/git -C "$p/receiver" status --porcelain=v1 --untracked-files=all)"
+            printf "B368_WEB_READY_ORIGINAL_RESEALED=PASS\n"
             printf "B368_BROWSER_RAW_RUNNER_EXIT=%d\n" "$rc"
             as_runner /usr/bin/python3 -sB "$p/browser_raw_readback.py" "$p/browser-report" "$raw" "$rc"
             as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
@@ -210,4 +227,4 @@ jobs:
           ' isolated "$p" "$nodebin" "$uid" "$gid" 2>>"$out"
           stage=RESEAL
           [[ -z $(git -C "$p/receiver" status --porcelain=v1 --untracked-files=all) ]]
-          printf 'B368_BROWSER_RAW_NARROW=PASS\nB368_FORMAL_ADMISSION=false\n'
+          printf 'B368_WEB_READY_DIAGNOSTIC_ONLY=true\nB368_FORMAL_ADMISSION=false\n'
