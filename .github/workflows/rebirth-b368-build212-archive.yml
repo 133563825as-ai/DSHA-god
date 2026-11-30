@@ -1,18 +1,18 @@
 name: Rebirth b368 frozen Chromium host failure sites
 on:
   push:
-    branches: [validate/rebirth-b368-web-ready-checkpoints]
+    branches: [validate/rebirth-b368-web-ready-visible-shape]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-web-ready-checkpoints' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-web-ready-visible-shape' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Observe ordered checkpoints in a private Web-ready diagnostic copy
+      - name: Check fixed indicators after the original welcome button wait rejects
         shell: bash
         run: |
           set -euo pipefail
@@ -75,9 +75,9 @@ jobs:
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4cf14ffd0d773246b8f6f96d280477606610828ede9a6c893ee95f931420d98f ]]
           [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
-          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = 4ea8d007298647fec750a84eaeffccb4c81ec70385e9121e535eaccb2b010c36 ]]
+          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = f61b776ea931a4eba09d39e9818ae80362bff9d2a1e0dbf4c8b1d9ecf59d1def ]]
           [[ $(sha256sum "$p/browser_host_state.py" | cut -d' ' -f1) = 464cb566b15e38d8cf745e2502f399d445b9d4cce61e15bf37db99fd29d74e58 ]]
-          [[ $(sha256sum "$p/web_ready_checkpoint.py" | cut -d' ' -f1) = 189f36215136583345045a61790c970535ac28d53c3f9657f690a857f18d2e3f ]]
+          [[ $(sha256sum "$p/web_ready_checkpoint.py" | cut -d' ' -f1) = 8c8132a0798d4f8a521d821b50838dfc8a00272a3327661382418c9410d9d27c ]]
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1

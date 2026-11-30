@@ -1,5 +1,6 @@
 """Produce a diagnostic copy; the frozen candidate and original assertions are not changed."""
 import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -25,13 +26,61 @@ def checkpoint(name):
     return b" console.log('DSHA_WEB_READY_STEP=" + name.encode('ascii') + b"');\n"
 
 
+# Runs only after the original locator rejected, then rethrows that same error.
+# Capture semantic indicators and text matches as booleans, never their values.
+FAIL_OPEN = b' try {\n'
+FAIL_CLOSE = r''' } catch (originalWaitError) {
+   try {
+     const fixed = await page.locator('html').evaluate(() => {
+       const root = document.getElementById('root');
+       const text = value => (value || '').replace(/\\s+/g, ' ').trim();
+       const visible = element => !!element && element.getClientRects().length > 0
+         && getComputedStyle(element).visibility === 'visible'
+         && element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0;
+       const dialogs = [...document.querySelectorAll('[role="dialog"], dialog')];
+       const buttons = [...document.querySelectorAll('button, [role="button"]')];
+       if (dialogs.length > 32 || buttons.length > 256) throw new Error('SHAPE_LIMIT');
+       const primary = buttons.filter(b => /^(Continue|继续)$/.test(text(b.getAttribute('aria-label') || b.textContent)));
+       const notice = dialogs.filter(d => {
+         const title = d.querySelector('h1, h2, h3, [role="heading"]');
+         const label = (d.getAttribute('aria-labelledby') || '').split(/\\s+/).slice(0,4)
+           .map(id => document.getElementById(id)?.textContent || '').join(' ');
+         return /^(Preview Notice|预览版说明)$/.test(text(d.getAttribute('aria-label') || label || title?.textContent));
+       });
+       return {
+         boot: !!document.querySelector('[data-dsh-boot]'),
+         overlay: !!root?.querySelector('[data-shell-overlay]'),
+         bottom: !!root?.querySelector('[data-shell-bottom]'),
+         composer: !!document.querySelector('[data-composer-input]'),
+         notice: notice.length !== 0,
+         noticeVisible: notice.some(visible),
+         action: primary.length !== 0,
+         actionVisible: primary.some(visible),
+       };
+     }, undefined, {timeout:1000});
+     console.log('DSHA_WEB_READY_FAILURE_SHAPE='+JSON.stringify({
+       ...fixed, error: originalWaitError?.name === 'TimeoutError' ? 'TIMEOUT' : 'OTHER'
+     }));
+   } catch (_) { console.log('DSHA_WEB_READY_FAILURE_SHAPE=UNAVAILABLE'); }
+   throw originalWaitError;
+ }
+'''.encode('utf8')
+SHAPE_KEYS = ('boot','overlay','bottom','composer','notice','noticeVisible','action','actionVisible')
+
+
 def instrument(data):
     assert __debug__ and hashlib.sha256(data).hexdigest() == PIN
     lines = data.splitlines(keepends=True)
     for i, anchor in ANCHORS.items():
         assert lines[i-1].strip().startswith(anchor) and lines[i-1].endswith(b'\n')
-    out = b''.join(line+checkpoint(POINTS[i]) if i in POINTS else line for i,line in enumerate(lines,1))
-    original = out
+    assert lines[78].strip()==ANCHORS[79]
+    out = b''.join(
+        FAIL_OPEN+line+FAIL_CLOSE+checkpoint(POINTS[i]) if i==79 else
+        line+checkpoint(POINTS[i]) if i in POINTS else line
+        for i,line in enumerate(lines,1))
+    wrapped = FAIL_OPEN+lines[78]+FAIL_CLOSE
+    assert out.count(wrapped)==1
+    original = out.replace(wrapped,lines[78])
     for mark in POINTS.values():
         marker = checkpoint(mark)
         assert original.count(marker) == 1
@@ -47,6 +96,27 @@ def reached(log, passed):
     assert tuple(seen) == expected[:len(seen)]
     assert not passed or len(seen) == len(expected)
     return seen[-1].decode('ascii') if seen else 'NONE'
+
+
+def failure_shape(log, last):
+    prefix = b'DSHA_WEB_READY_FAILURE_SHAPE='
+    seen = [row[len(prefix):] for row in log.splitlines() if row.startswith(prefix)]
+    assert len(seen)<=1
+    if not seen:
+        return None
+    assert last=='NAVIGATED' and len(seen[0])<=300
+    if seen[0]==b'UNAVAILABLE':
+        return 'UNAVAILABLE'
+    def unique(pairs):
+        value = dict(pairs)
+        assert len(pairs)==len(value)
+        return value
+    row=json.loads(seen[0],object_pairs_hook=unique)
+    assert type(row) is dict and row.keys()==set(SHAPE_KEYS)|{'error'}
+    assert row['error'] in ('TIMEOUT','OTHER') and all(type(row[key]) is bool for key in SHAPE_KEYS)
+    assert not row['noticeVisible'] or row['notice']
+    assert not row['actionVisible'] or row['action']
+    return row['error']+':'+''.join('1' if row[k] else '0' for k in SHAPE_KEYS)
 
 
 def main():

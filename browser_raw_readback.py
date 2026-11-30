@@ -37,7 +37,7 @@ def inspect(report, expected_raw, code):
 
 def main(p, expected_raw, code):
     from browser_host_state import read_owned
-    from web_ready_checkpoint import reached
+    from web_ready_checkpoint import failure_shape, reached
     path = p / 'manifest.json'
     assert path.is_file() and not path.is_symlink() and 0 < path.stat().st_size < 2**20
     report = json.loads(path.read_bytes())
@@ -45,7 +45,12 @@ def main(p, expected_raw, code):
     row, = report['tests']
     log = read_owned(p/'test-web-ready-host.mjs.log', 2**20)
     assert hashlib.sha256(log).hexdigest() == row['logSha256']
-    markers.append('B368_WEB_READY_LAST_STEP='+reached(log, row['status']=='PASS'))
+    last = reached(log, row['status']=='PASS')
+    markers.append('B368_WEB_READY_LAST_STEP='+last)
+    snapshot = failure_shape(log, last)
+    if snapshot is not None:
+        assert row['status']=='FAILED' and code!=0
+        markers.append('B368_WEB_READY_FAILURE_SHAPE='+snapshot)
     print(*markers, sep='\n')
 
 
