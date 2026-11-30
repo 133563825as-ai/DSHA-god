@@ -83,7 +83,7 @@ jobs:
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
           [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
           stage=WORKER_PINS
-          [[ $(sha256sum "$p/kotlin_guard_failure.py" | cut -d' ' -f1) = ac4cf26f1727c7aba3b724b2cf8b8b6a66ececf377519ba7bc873d99f8f494c2 ]]
+          [[ $(sha256sum "$p/kotlin_guard_failure.py" | cut -d' ' -f1) = 20e86a91d707643a573a0ff2b3876a62aef334b532c93c6c752124c152e1b5b7 ]]
           [[ $(sha256sum "$p/online_b368_compile_guard.init.gradle" | cut -d' ' -f1) = 30bddc695b6be69e4964fc1b2ef5ec90fa1c23ba5516a69e06ad13cd2eae5b2d ]]
           [[ $(sha256sum "$p/B368WireGuard.java" | cut -d' ' -f1) = da7274b1c536f41851f37da9d8604b5ede3e4053deccd23fe4b506b07cd5cb8a ]]
           [[ $(sha256sum "$p/PatchGradleTransport.java" | cut -d' ' -f1) = 24fc21265f625139e04f443823a5b657fdcd61e4af2c939e0915b341893efc8d ]]
@@ -281,7 +281,7 @@ jobs:
             rc=0
             env -i PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
               DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/producer-home" B368_ORIGIN_MODE="$m" B368_ORIGIN_REPORT="$p/$m.supply.json" \
-              "$gg" "${online[@]}" -Dorg.gradle.internal.repository.max.tentatives=1 --project-cache-dir "$p/p-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368MirrorKotlin >"$p/$m.supply.log" 2>&1 || rc=$?
+              "$gg" "${online[@]}" --stacktrace -Dorg.gradle.internal.repository.max.tentatives=1 --project-cache-dir "$p/p-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368MirrorKotlin >"$p/$m.supply.log" 2>&1 || rc=$?
             printf 'B368_COMPILE_SUPPLY=%s:%s\n' "$m" "$rc"
             emit_net_stop
             if (( rc )); then
@@ -310,7 +310,7 @@ jobs:
               PATH="$j/bin:/usr/bin:/bin" JAVA_HOME="$j" ANDROID_HOME="$p/sdk" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
               DSHA_PYTHON=/usr/bin/python3 GRADLE_USER_HOME="$p/probe-home" GRADLE_RO_DEP_CACHE="$p/ro" \
               B368_ORIGIN_MODE=kotlin B368_ORIGIN_REPORT="$p/kotlin.offline.json" \
-              "$g" "$@" --offline --project-cache-dir "$p/probe-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368MirrorKotlin
+              "$g" "$@" --offline --stacktrace --project-cache-dir "$p/probe-cache" -I "$p/online_b368_compile_supply.init.gradle" :app:probeB368MirrorKotlin
           ' offline "$p" "$j" "$g" "$uid" "$gid" "${opts[@]}" >"$p/kotlin.offline.log" 2>&1 || { rc=$?; env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/kotlin_guard_failure.py" "$p/kotlin.offline.log" 2>>"$out" || echo B368_KOTLIN_LOCAL_STOP=READ_REFUSED; reason debug-offline "$p/kotlin.offline.log"; exit "$rc"; }
           stage=KOTLIN_OFFLINE_REPORT
           [[ -s "$p/kotlin.offline.json" ]]
