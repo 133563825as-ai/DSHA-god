@@ -95,7 +95,7 @@ jobs:
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/robo_supply_once.py" | cut -d' ' -f1) = 1f5c3debd4f13441f9c4a8471d57932178fcabfea32efc31925a5dbceeb27df7 ]]
           [[ $(sha256sum "$p/robo_supply_receipt.py" | cut -d' ' -f1) = e86d7b7c2e3ae7733b21579cf3cee9985ff4939a42bd236927f012dcbd8ba71c ]]
-          [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = 09f0cc320bec5eed4052dddee3e4ecd7dbaf856b4851d8cb9b2b215e74274424 ]]
+          [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = 3b6dcea55cc17e9bd03a54890a1a4eb471edd0cd57b4001ceef1e2d7c9af0a31 ]]
           [[ $(sha256sum "$p/online_b368_compile_monitor.py" | cut -d' ' -f1) = f17b38bbd26b3d7ff72a5e72a9d5a49abf5d85f43428672682a2ff3bcd84d18b ]]
           [[ $(sha256sum "$p/online_b368_full_jvm.py" | cut -d' ' -f1) = b2ea2bf1ebbfba930935790a53bad84420d7703c82c570604fce805ed4dd7687 ]]
           [[ $(sha256sum "$p/online_b368_jvm_failure_readback.py" | cut -d' ' -f1) = b9186070635991f078ae3975295e61aadc48d57490729f867d556a34375ecc0c ]]

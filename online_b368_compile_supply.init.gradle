@@ -9,9 +9,6 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.repositories.ArtifactRepository
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 import org.gradle.api.artifacts.verification.DependencyVerificationMode
-import org.gradle.api.internal.artifacts.repositories.ResolutionAwareRepository
-import org.gradle.api.internal.artifacts.repositories.descriptor.MavenRepositoryDescriptor
-import org.gradle.api.internal.artifacts.repositories.descriptor.RepositoryDescriptor
 
 // Gradle 9.3.1 only: plugin repositories are wrapped, so getUrl() is not a common API.
 @CompileStatic
@@ -25,14 +22,27 @@ final class B368RepositoryContract {
             MavenArtifactRepository maven = (MavenArtifactRepository) direct
             if (!matchesUrl(maven.getUrl(), urls.get(i)) || !maven.getArtifactUrls().isEmpty()) return false
             if (wrapped.getClass().getName() != 'org.gradle.plugin.use.internal.PluginArtifactRepository' ||
-                !(wrapped instanceof ResolutionAwareRepository) ||
                 wrapped.getName() != '__plugin_repository__' + names.get(i)) return false
-            RepositoryDescriptor descriptor = ((ResolutionAwareRepository) wrapped).getDescriptor()
-            if (!(descriptor instanceof MavenRepositoryDescriptor) || descriptor.getName() != names.get(i) ||
-                !matchesUrl(descriptor.getProperties().get('URL'), urls.get(i)) ||
-                descriptor.getProperties().get('ARTIFACT_URLS') != Collections.emptyList()) return false
+            if (!matchesWrapper(wrapped, names.get(i), urls.get(i))) return false
         }
         return true
+    }
+
+    private static boolean matchesWrapper(ArtifactRepository wrapped, String name, String url) {
+        // Resolve only pinned public members via their defining loader at execution time.
+        // Do not let the Groovy compiler inspect internal classes and their Guava signatures.
+        ClassLoader loader = wrapped.getClass().getClassLoader()
+        Class<?> api = Class.forName('org.gradle.api.internal.artifacts.repositories.ResolutionAwareRepository', false, loader)
+        Class<?> base = Class.forName('org.gradle.api.internal.artifacts.repositories.descriptor.RepositoryDescriptor', false, loader)
+        if (!api.isInstance(wrapped)) return false
+        def lookup = java.lang.invoke.MethodHandles.publicLookup()
+        Object descriptor = lookup.findVirtual(api, 'getDescriptor', java.lang.invoke.MethodType.methodType(base))
+            .invokeWithArguments(Collections.singletonList(wrapped))
+        if (descriptor == null || descriptor.getClass().getName() != base.getPackageName() + '.MavenRepositoryDescriptor') return false
+        List<Object> receiver = Collections.singletonList(descriptor)
+        Object actualName = lookup.findVirtual(base, 'getName', java.lang.invoke.MethodType.methodType(String)).invokeWithArguments(receiver)
+        Map props = (Map) lookup.findVirtual(base, 'getProperties', java.lang.invoke.MethodType.methodType(Map)).invokeWithArguments(receiver)
+        return actualName == name && matchesUrl(props.get('URL'), url) && props.get('ARTIFACT_URLS') == Collections.emptyList()
     }
 
     private static boolean matchesUrl(Object value, String expected) {
