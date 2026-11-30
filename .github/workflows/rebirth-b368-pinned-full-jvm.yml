@@ -1,18 +1,18 @@
-name: Rebirth b368 offline repository contract fixture
+name: Rebirth b368 offline mirror projection fixture
 on:
   push:
-    branches: [validate/rebirth-b368-repository-bridge-fixture]
+    branches: [validate/rebirth-b368-mirror-projection-fixture]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-repository-bridge-fixture' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-mirror-projection-fixture' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - name: Exercise the locked Gradle repository contract without dependencies
+      - name: Exercise the pinned external mirror projection offline
         shell: bash
         run: |
           set -euo pipefail
@@ -27,12 +27,12 @@ jobs:
             git init -q --template= "$1/git"
             git -C "$1/git" fetch --quiet --no-tags --depth 1 https://github.com/133563825as-ai/DSHA-god.git "$2"
             test "$(git -C "$1/git" rev-parse FETCH_HEAD)" = "$2"
-            for name in online_b368_compile_supply.init.gradle prepare_repository_contract_fixture.py; do
+            for name in mirror_repository_projection.init.gradle prepare_mirror_projection_fixture.py; do
               git -C "$1/git" cat-file blob "FETCH_HEAD:$name" >"$1/$name"
             done
           ' pull "$p" "$GITHUB_SHA" >>"$out" 2>&1
-          [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = 3b6dcea55cc17e9bd03a54890a1a4eb471edd0cd57b4001ceef1e2d7c9af0a31 ]]
-          [[ $(sha256sum "$p/prepare_repository_contract_fixture.py" | cut -d' ' -f1) = b07a1911d55b64bb63d562cee02604a1bbd5ca23971e86aed82b566b0a01f791 ]]
+          [[ $(sha256sum "$p/mirror_repository_projection.init.gradle" | cut -d' ' -f1) = f470f9746900c5eb844543f6decc8423e11ef9c2e38c759263cc2c131c9b8a42 ]]
+          [[ $(sha256sum "$p/prepare_mirror_projection_fixture.py" | cut -d' ' -f1) = 75f1fa5a2b310441cbd88e6092f65009eb65ba0cf910ab37ca28ece90bd77629 ]]
           stage=TOOLCHAIN
           dl() {
             env -i PATH=/usr/bin:/bin HOME="$p" curl --disable -fsSL --proto '=https' --proto-redir '=https' --max-redirs 4 --max-time 220 --max-filesize "$3" --output "$2" "$1" >>"$out" 2>&1
@@ -45,9 +45,9 @@ jobs:
           j="$p/jdk-17.0.21+9"; g="$p/gradle-9.3.1/bin/gradle"
           [[ -x "$j/bin/java" && -x "$g" ]]
           uid=$(id -u); gid=$(id -g)
-          for mode in MATCH WRAPPER_URI ORDER; do
+          for mode in MATCH SOURCE_DRIFT; do
             stage="FIXTURE_$mode"
-            env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/prepare_repository_contract_fixture.py" "$p/online_b368_compile_supply.init.gradle" "$p/$mode" >>"$out" 2>&1
+            env -i PATH=/usr/bin:/bin /usr/bin/python3 -IB "$p/prepare_mirror_projection_fixture.py" "$p/mirror_repository_projection.init.gradle" "$p/$mode" "$mode" >>"$out" 2>&1
             mkdir "$p/$mode/home" "$p/$mode/cache"
             rc=0
             sudo -n /usr/bin/unshare -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
@@ -61,20 +61,27 @@ jobs:
                 /usr/bin/timeout 100 "$1" --offline --no-daemon --no-parallel --no-build-cache --no-configuration-cache \
                 --console=plain --stacktrace --max-workers=1 --project-cache-dir "$3/cache" \
                 -Dorg.gradle.jvmargs="-Xmx256m -XX:ActiveProcessorCount=2 -Dfile.encoding=UTF-8" \
-                -I "$3/fixture.init.gradle" "-Pb368RepoFixture=$4" :checkRepositoryContractFixture
+                -I "$3/fixture.init.gradle" :checkProjectionFixture
             ' isolated "$g" "$j" "$p/$mode" "$mode" "$uid" "$gid" >"$p/$mode.log" 2>&1 || rc=$?
             count() { grep -Fxc -- "$1" "$p/$mode.log" || true; }
-            ok=$(count 'B368_REPO_FIXTURE_CONTRACT=PASS'); no=$(count 'B368_REPO_FIXTURE_CONTRACT=REFUSED'); ran=$(count 'B368_REPO_FIXTURE_TASK=PASS')
+            settings=$(count 'B368_MIRROR_PROJECTION=SETTINGS_APPLIED')
+            root=$(count 'B368_PROJECTION_FIXTURE_ROOT=PASS')
+            ran=$(count 'B368_PROJECTION_FIXTURE_TASK=PASS')
+            refusal=$(grep -Ecx '^> B368_MIRROR_PROJECTION_REFUSED:FROZEN_SOURCE$' "$p/$mode.log" || true)
             net=$(count 'B368_REPO_FIXTURE_NET=ISOLATED')
-            echo "B368_FIXTURE_CASE=$mode:$rc:$net:$ok:$no:$ran"
-            if [[ "$mode" = MATCH ]]; then
-              if [[ "$rc:$net:$ok:$no:$ran" != 0:1:1:0:1 ]]; then
-                if grep -Eq '^> Could not compile initialization script|^.*MultipleCompilationErrorsException:' "$p/$mode.log"; then echo B368_FIXTURE_CATEGORY=INIT_COMPILE; fi
-                if grep -Eq '^Caused by: (java.lang.ClassNotFoundException|java.lang.NoClassDefFoundError):' "$p/$mode.log"; then echo B368_FIXTURE_CATEGORY=CLASS_LOADING; fi
-                exit 1
-              fi
-            else
-              [[ "$rc:$net:$ok:$no:$ran" = 1:1:0:1:0 ]]
+            echo "B368_FIXTURE_CASE=$mode:$rc:$net:$settings:$root:$ran:$refusal"
+            expected=0:1:1:1:1:0
+            if [[ "$mode" = SOURCE_DRIFT ]]; then expected=1:1:0:0:0:1; fi
+            if [[ "$rc:$net:$settings:$root:$ran:$refusal" != "$expected" ]]; then
+              if grep -Eq '^> Could not compile initialization script|^.*MultipleCompilationErrorsException:' "$p/$mode.log"; then echo B368_FIXTURE_CATEGORY=INIT_COMPILE; fi
+              if grep -Eq '^Caused by: (java.lang.ClassNotFoundException|java.lang.NoClassDefFoundError):' "$p/$mode.log"; then echo B368_FIXTURE_CATEGORY=CLASS_LOADING; fi
+              for code in ROOT_PREEXISTING_REPOSITORIES ROOT_CENTRAL_IDENTITY ROOT_MULTIPLE_CENTRAL ROOT_CENTRAL_COUNT FROZEN_SOURCE PLUGIN_SETTINGS DEPENDENCY_SETTINGS; do
+                if grep -Eq "^> B368_MIRROR_PROJECTION_REFUSED:$code$" "$p/$mode.log"; then echo "B368_FIXTURE_GUARD=$code"; fi
+              done
+              for code in COUNT DIRECT WRAPPERS; do
+                if grep -Eq "^> B368_PROJECTION_FIXTURE_$code$" "$p/$mode.log"; then echo "B368_FIXTURE_CONTRACT=$code"; fi
+              done
+              exit 1
             fi
           done
-          echo B368_FIXTURE_COMPLETE=3
+          echo B368_FIXTURE_COMPLETE=2

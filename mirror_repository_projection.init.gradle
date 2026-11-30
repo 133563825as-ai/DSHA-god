@@ -1,0 +1,69 @@
+// Gradle 9.3.1 diagnostic worker only. Keep tracked project files byte-for-byte frozen.
+import org.gradle.api.Action
+import org.gradle.api.GradleException
+import org.gradle.api.Project
+import org.gradle.api.invocation.Gradle
+import org.gradle.api.artifacts.repositories.ArtifactRepository
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+final class B368MirrorProjection {
+    static final String CENTRAL = 'https://repo.maven.apache.org/maven2/'
+    static final URI MIRROR = URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
+    static final String GOOGLE = 'https://dl.google.com/dl/android/maven2/'
+    static final String PORTAL = 'https://plugins.gradle.org/m2'
+
+    static void require(boolean value, String code) {
+        if (!value) throw new GradleException('B368_MIRROR_PROJECTION_REFUSED:' + code)
+    }
+
+    static boolean pinned(File file, String expected) {
+        return file.isFile() && java.security.MessageDigest.getInstance('SHA-256')
+            .digest(file.getBytes()).encodeHex().toString() == expected
+    }
+
+    static void projectSettings(Iterable<ArtifactRepository> repos, List<String> expected, String code) {
+        List<ArtifactRepository> all = repos.toList()
+        require(all.every { it instanceof MavenArtifactRepository && it.getArtifactUrls().isEmpty() }, code)
+        require(all.collect { it.getUrl().toString() } == expected, code)
+        require(all[1].getName() == 'MavenRepo', code)
+        ((MavenArtifactRepository) all[1]).setUrl(MIRROR)
+        List<String> projected = new ArrayList<>(expected)
+        projected[1] = MIRROR.toString()
+        require(all.collect { it.getUrl().toString() } == projected, code)
+    }
+
+    static void attachRoot(Project root, int[] hits) {
+        def repos = root.getBuildscript().getRepositories()
+        require(repos.isEmpty(), 'ROOT_PREEXISTING_REPOSITORIES')
+        repos.whenObjectAdded({ ArtifactRepository repo ->
+            if (repo instanceof MavenArtifactRepository && repo.getUrl()?.toString() == CENTRAL) {
+                require(repo.getName() == 'MavenRepo' && repo.getArtifactUrls().isEmpty(), 'ROOT_CENTRAL_IDENTITY')
+                require(++hits[0] == 1, 'ROOT_MULTIPLE_CENTRAL')
+                repo.setUrl(MIRROR)
+            }
+        } as Action<ArtifactRepository>)
+    }
+}
+
+B368MirrorProjection.require(gradle.getGradleVersion() == '9.3.1', 'GRADLE_VERSION')
+gradle.settingsEvaluated { settings ->
+    File root = settings.getSettingsDir()
+    B368MirrorProjection.require(
+        B368MirrorProjection.pinned(new File(root, 'settings.gradle'), '374e47e50d784456d86537a95716970de0e0c838e614ddf49c6e80064db1e56d') &&
+        B368MirrorProjection.pinned(new File(root, 'build.gradle'), 'ac7b38b67f1516d6e19bac8da0353ce3dd58143982ef9783ab905202a5d9363d') &&
+        B368MirrorProjection.pinned(new File(root, 'gradle/verification-metadata.xml'), 'ecd1db829722c4c414e180e4839670e6fe905fb89d171bc53a1a4018d1a49d26'), 'FROZEN_SOURCE')
+    def deps = settings.getDependencyResolutionManagement()
+    B368MirrorProjection.require(deps.getRepositoriesMode().get().name() == 'FAIL_ON_PROJECT_REPOS', 'PROJECT_REPOSITORY_POLICY')
+    B368MirrorProjection.projectSettings(settings.getPluginManagement().getRepositories(),
+        [B368MirrorProjection.GOOGLE, B368MirrorProjection.CENTRAL, B368MirrorProjection.PORTAL], 'PLUGIN_SETTINGS')
+    B368MirrorProjection.projectSettings(deps.getRepositories(),
+        [B368MirrorProjection.GOOGLE, B368MirrorProjection.CENTRAL, 'https://jitpack.io', 'https://maven.mozilla.org/maven2/'], 'DEPENDENCY_SETTINGS')
+    println 'B368_MIRROR_PROJECTION=SETTINGS_APPLIED'
+}
+final int[] rootCentralHits = new int[1]
+gradle.projectsLoaded { Gradle loaded ->
+    B368MirrorProjection.attachRoot(loaded.getRootProject(), rootCentralHits)
+}
+gradle.projectsEvaluated {
+    B368MirrorProjection.require(rootCentralHits[0] == 1, 'ROOT_CENTRAL_COUNT')
+}
