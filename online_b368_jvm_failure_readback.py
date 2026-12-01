@@ -194,8 +194,11 @@ def summarize(p):
         print(f'B368_JVM_FAILURE_GROUP={group}:{category}:{number}')
     print('B368_JVM_XML_COUNTS='+':'.join(str(n) for n in counts.values()))
     print('B368_JVM_XML_CONTENT_SHA256='+digest.hexdigest())
-    class_rows=sorted(failing.items())[:16]
-    method_rows=sorted(named.items())[:16]
+    # b368 census-all: same redaction, rows stay frozen-plan names only; the display
+    # cap is raised from 16 to the counted failure total so no bound row is hidden.
+    class_rows=sorted(failing.items())
+    method_rows=sorted(named.items())
+    assert len(class_rows)<=counts['failed']<=181 and len(method_rows)<=181
     for (cls,category),count in class_rows:
         print(f'B368_JVM_FAILED_CLASS={cls}:{category}:{count}')
     for (cls,method,category),_ in method_rows:
