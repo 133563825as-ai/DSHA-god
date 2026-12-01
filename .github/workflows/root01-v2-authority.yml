@@ -157,6 +157,8 @@ jobs:
           python3 tools/test-root-final-commit.py | tee root01-v2-results.txt
       - name: Verify CI workflow contracts
         run: python3 tools/test-ci-workflows.py
+      - name: Verify mutation safety in synthetic temporary trees
+        run: python3 tools/test-root-native-negative-safety.py
       - name: Verify removed-serialization negative control
         run: |
           set -o pipefail
