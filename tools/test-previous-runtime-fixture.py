@@ -39,13 +39,19 @@ class PreviousRuntimeFixtureTest(unittest.TestCase):
         environment = patch.dict(os.environ, {}, clear=True)
         environment.start()
         self.addCleanup(environment.stop)
-        self.row = {'requires': ['previous_runtime_apk'], 'args': ['--old-apk', '{previousRuntimeApk}']}
+        actual, = (row for row in runner.load_manifest()['tests'] if row['path'] == runner.HISTORY_CASE)
+        self.assertEqual((actual['stage'], actual['timeoutSeconds'], actual['args']),
+                         ('runtime', 120, ['--jdk', '{jdk}', runner.HISTORY_ARG]))
+        self.row = dict(actual, requires=['previous_runtime'], args=[runner.HISTORY_ARG])
 
-    def values(self, selected):
+    def inputs(self, selected, archive=None):
         args = argparse.Namespace(node='node', toolchain_root=None, playwright=None,
                                   browsers_path=None, jdk=None, mobile_upstream='.',
-                                  flavor='standard', previous_runtime_apk=selected)
-        return runner.Inputs(args).values(self.directory, self.row)
+                                  flavor='standard', previous_runtime_apk=selected, previous_runtime_archive=archive)
+        return runner.Inputs(args)
+
+    def values(self, selected, archive=None):
+        return self.inputs(selected, archive).values(self.directory, self.row)
 
     def contracts(self):
         stack = ExitStack()
@@ -73,8 +79,8 @@ class PreviousRuntimeFixtureTest(unittest.TestCase):
     def test_verified_path_passes_runner_and_child_under_test_only_contract(self):
         with self.contracts():
             self.assertEqual(fixture.verify_apk(self.good), self.good.resolve())
-            values = self.values(str(self.good))
-            argv = [runner.resolve(value, values) for value in self.row['args']]
+            argv = self.values(str(self.good))['previousRuntimeInput']
+            self.assertEqual(argv, ('--old-apk', str(self.good.resolve())))
             args = child.parse_args(argv)
             self.assertEqual(args.old_apk, self.good.resolve())
             # 不缓存路径的已验证状态；同一路径字节变化后必须重新拒绝。
@@ -120,10 +126,41 @@ class PreviousRuntimeFixtureTest(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
 
     def test_archive_remains_independently_hash_pinned(self):
+        self.assertEqual(runner.previous_runtime_fixture.ARCHIVE_BYTES, 127_671_447)
+        self.assertEqual(runner.previous_runtime_fixture.ARCHIVE_SHA256, child.OLD_ARCHIVE_SHA)
         wrong = self.directory / 'wrong-runtime.tar'
         wrong.write_bytes(b'test-only wrong archive')
+        with self.assertRaisesRegex(ValueError, 'PREVIOUS_RUNTIME_ARCHIVE_SIZE'):
+            self.values(None, wrong)
         with self.assertRaisesRegex(AssertionError, 'OLD_212_ARCHIVE_IDENTITY'):
             child.parse_args(['--old-archive', str(wrong)])
+
+    def test_archive_routes_one_exact_argument_pair_and_rechecks_bytes(self):
+        archive = self.directory / 'test-only-runtime.tar'
+        content = b'test-only runtime bytes'
+        archive.write_bytes(content)
+        digest = hashlib.sha256(content).hexdigest()
+        inputs = self.inputs(None, archive)
+        with patch.multiple(runner.previous_runtime_fixture, ARCHIVE_BYTES=len(content), ARCHIVE_SHA256=digest), \
+                patch.object(child, 'OLD_ARCHIVE_SHA', digest), \
+                patch.object(runner.subprocess, 'run', return_value=argparse.Namespace(returncode=0)) as run:
+            item = runner.run_one(inputs, self.row, self.directory)
+            self.assertEqual(item['status'], 'PASS', item)
+            argv = run.call_args.args[0][3:]
+            self.assertEqual(argv, ['--old-archive', str(archive.resolve())])
+            self.assertEqual(run.call_args.kwargs['timeout'], 120)
+            parsed = child.parse_args(argv)
+            self.assertEqual(parsed.old_archive, archive.resolve())
+            self.assertIsNone(parsed.old_apk)
+            archive.write_bytes(b'X'+content[1:])
+            with self.assertRaisesRegex(ValueError, 'PREVIOUS_RUNTIME_ARCHIVE_IDENTITY'):
+                self.values(None, archive)
+            with self.assertRaisesRegex(AssertionError, 'OLD_212_ARCHIVE_IDENTITY'):
+                child.parse_args(argv)
+        with self.assertRaisesRegex(ValueError, 'PREVIOUS_RUNTIME_ARCHIVE_MISSING'):
+            self.values(None, self.directory / 'missing.tar')
+        with self.assertRaisesRegex(ValueError, 'HOST_PREVIOUS_RUNTIME_INPUT_CONFLICT'):
+            self.values(self.good, archive)
 
 
 if __name__ == '__main__':

@@ -3202,18 +3202,17 @@
         "python39",
         "raw",
         "jdk17",
-        "previous_runtime_apk"
+        "previous_runtime"
       ],
       "args": [
         "--jdk",
         "{jdk}",
-        "--old-apk",
-        "{previousRuntimeApk}"
+        "{previousRuntimeInput}"
       ],
       "timeoutSeconds": 120,
       "environment": {},
       "reason": "All current production Java active-module chains: fresh/repeat, exact build212 (rc3) boundary, staged signed current canonical recovery and fail-closed rejection. Old generation markers never prove a DSH upgrade.",
-      "cli": "Host runner requires explicit --previous-runtime-apk pointing to the exact build212 Standard APK. It passes --old-apk directly; no DSHA environment passthrough. Standalone gate also accepts --old-apk/--old-archive. Optional --apk validates every current module in the final exact APK."
+      "cli": "Host runner requires one explicit exact build212 input: --previous-runtime-apk (Standard APK) or --previous-runtime-archive (runtime bytes only). It passes the matching --old-apk/--old-archive flag; no DSHA environment passthrough. Optional --apk validates every current module in the final exact APK."
     },
     {
       "path": "tools/test-plugin-pnpm-argv.mjs",

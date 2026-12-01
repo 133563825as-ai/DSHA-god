@@ -19,8 +19,10 @@ previous_runtime_fixture = importlib.util.module_from_spec(_previous_spec)
 _previous_spec.loader.exec_module(previous_runtime_fixture)
 MANIFEST = ROOT / "tools/host-tests.manifest.json"
 STAGES = ("fast", "runtime", "package", "windows", "linux")
-REQUIRES = {"node24", "python39", "powershell", "raw", "managed", "browser", "browser_react", "jdk17", "pnpm", "current_archive", "tar", "guide_fixture", "native_host", "generated_recovery", "mobile_upstream", "git_bash", "toolchains", "debug_classes", "linux_node", "linux_publish_packages", "semver_reference", "previous_runtime_apk"}
-TOKENS = {"apks", "fixture", "posixFixture", "modules", "managedModules", "managedStorageModule", "raw", "managed", "rawSemver", "rawConversationModule", "reactReference", "pnpmCli", "runtimeArchive", "recoveryAssets", "mobileUpstream", "guideFixture", "toolchainRoot", "sdk", "gradleCache", "gradleHome", "jdk", "flavor", "linuxPublisher", "linuxHost", "linuxNativeInputs", "wslDistro", "linuxTempdir", "previousRuntimeApk"}
+REQUIRES = {"node24", "python39", "powershell", "raw", "managed", "browser", "browser_react", "jdk17", "pnpm", "current_archive", "tar", "guide_fixture", "native_host", "generated_recovery", "mobile_upstream", "git_bash", "toolchains", "debug_classes", "linux_node", "linux_publish_packages", "semver_reference", "previous_runtime"}
+HISTORY_CASE = "tools/test-build193-patch-chain.py"
+HISTORY_ARG = "{previousRuntimeInput}"
+TOKENS = {"apks", "fixture", "posixFixture", "modules", "managedModules", "managedStorageModule", "raw", "managed", "rawSemver", "rawConversationModule", "reactReference", "pnpmCli", "runtimeArchive", "recoveryAssets", "mobileUpstream", "guideFixture", "toolchainRoot", "sdk", "gradleCache", "gradleHome", "jdk", "flavor", "linuxPublisher", "linuxHost", "linuxNativeInputs", "wslDistro", "linuxTempdir"}
 
 
 def load_manifest():
@@ -50,7 +52,10 @@ def load_manifest():
         env = row.get("environment", {})
         if not isinstance(env, dict) or any(not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or not isinstance(value, str) for key, value in env.items()):
             raise ValueError("TEST_MANIFEST_ENVIRONMENT")
-        for value in row["args"] + list(env.values()):
+        history = row["path"] == HISTORY_CASE
+        if ("previous_runtime" in row.get("requires", [])) != history or row["args"].count(HISTORY_ARG) != int(history):
+            raise ValueError("TEST_MANIFEST_PREVIOUS_RUNTIME_BINDING")
+        for value in [v for v in row["args"] if v != HISTORY_ARG] + list(env.values()):
             if value.startswith("{") and (not value.endswith("}") or value[1:-1] not in TOKENS):
                 raise ValueError("TEST_MANIFEST_PLACEHOLDER: " + value)
         if type(row.get("timeoutSeconds")) is not int or not 1 <= row["timeoutSeconds"] <= 3600:
@@ -157,10 +162,17 @@ class Inputs:
             spec=importlib.util.spec_from_file_location("semver_reference",ROOT/"tools/prepare-semver-reference.py")
             module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
             values["rawSemver"]=str(module.prepare(check=True))
-        if "previous_runtime_apk" in req:
-            if not self.args.previous_runtime_apk:
-                raise ValueError("HOST_PREVIOUS_RUNTIME_APK_REQUIRED: pass --previous-runtime-apk")
-            values["previousRuntimeApk"] = str(previous_runtime_fixture.verify_apk(self.args.previous_runtime_apk))
+        if "previous_runtime" in req:
+            apk = self.args.previous_runtime_apk
+            archive = self.args.previous_runtime_archive
+            if apk and archive:
+                raise ValueError("HOST_PREVIOUS_RUNTIME_INPUT_CONFLICT")
+            if archive:
+                values["previousRuntimeInput"] = ("--old-archive", str(previous_runtime_fixture.verify_archive(archive)))
+            elif apk:
+                values["previousRuntimeInput"] = ("--old-apk", str(previous_runtime_fixture.verify_apk(apk)))
+            else:
+                raise ValueError("HOST_PREVIOUS_RUNTIME_APK_REQUIRED: pass --previous-runtime-apk or --previous-runtime-archive")
         if "pnpm" in req:
             entry = Path(self.args.pnpm_cli).resolve() if self.args.pnpm_cli else None
             if entry is None:
@@ -293,7 +305,9 @@ def run_one(inputs, row, output):
                 item["fixtureBindings"] = inputs.session.bindings()
             args = []
             for value in row["args"]:
-                if value == "{apks}":
+                if value == HISTORY_ARG:
+                    args.extend(values["previousRuntimeInput"])
+                elif value == "{apks}":
                     if not inputs.args.apks: raise ValueError("PACKAGE_TEST_NEEDS_APKS")
                     args.extend(str(Path(file).resolve()) for file in inputs.args.apks)
                 else: args.append(resolve(value, values))
@@ -346,7 +360,9 @@ def main():
     parser.add_argument("--mobile-upstream",default=str(ROOT/"tools/mobile-plugin-upstream/lib"))
     parser.add_argument("--linux-host");parser.add_argument("--wsl-distro",default="docker-desktop");parser.add_argument("--linux-tempdir",help="Explicit writable Linux fixture directory; no WSL repair or remount");parser.add_argument("--flavor",choices=("standard",),default="standard")
     parser.add_argument("--linux-native-inputs",default=str(ROOT/"app/build/audit-build156/linux-native"),help="Prepared NDK/Ubuntu sysroot receipt for the explicit WSL native handshake fixture")
-    parser.add_argument("--previous-runtime-apk",help=f"Exact published build{previous_runtime_fixture.CONTRACT.build} Standard APK (DSH {previous_runtime_fixture.CONTRACT.generation}); required only by historical-upgrade fixtures; source: {previous_runtime_fixture.CONTRACT.url}")
+    history_input = parser.add_mutually_exclusive_group()
+    history_input.add_argument("--previous-runtime-apk",help=f"Exact published build{previous_runtime_fixture.CONTRACT.build} Standard APK (DSH {previous_runtime_fixture.CONTRACT.generation}); source: {previous_runtime_fixture.CONTRACT.url}")
+    history_input.add_argument("--previous-runtime-archive",help="Exact retained build212 runtime archive; explicit alternative to the historical APK")
     parser.add_argument("--apks",nargs=2);parser.add_argument("--output",type=Path,default=ROOT/"app/build/host-tests")
     args=parser.parse_args()
     if sys.flags.optimize:parser.error("禁止 -O/PYTHONOPTIMIZE，测试断言必须执行")

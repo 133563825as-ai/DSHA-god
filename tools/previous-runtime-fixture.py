@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""历史升级夹具的单源 APK 身份；不下载、不接受调用方放宽摘要。"""
+"""历史运行时夹具身份；不下载、不接受调用方放宽摘要。"""
 import hashlib
 from pathlib import Path
 from typing import NamedTuple
@@ -38,4 +38,24 @@ def verify_apk(selected):
         raise ValueError("PREVIOUS_RUNTIME_APK_IDENTITY: expected build" + str(CONTRACT.build)
                          + " (" + CONTRACT.generation + ") sha256=" + CONTRACT.sha256
                          + "; actual=" + digest.hexdigest())
+    return path
+
+
+ARCHIVE_BYTES = 127_671_447
+ARCHIVE_SHA256 = "a02cc5a42727238491ee36d4b0b46461d035dd6f8fca22580eb19d8456fbefc3"
+
+
+def verify_archive(selected):
+    """Verify the actual retained build212 runtime bytes, not the outer APK."""
+    path = Path(selected).resolve()
+    if not path.is_file():
+        raise ValueError("PREVIOUS_RUNTIME_ARCHIVE_MISSING: exact build212 archive")
+    if path.stat().st_size != ARCHIVE_BYTES:
+        raise ValueError("PREVIOUS_RUNTIME_ARCHIVE_SIZE: exact build212 archive")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    if digest.hexdigest() != ARCHIVE_SHA256:
+        raise ValueError("PREVIOUS_RUNTIME_ARCHIVE_IDENTITY: exact build212 archive")
     return path
