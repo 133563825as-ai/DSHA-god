@@ -1,18 +1,18 @@
 name: Rebirth b368 frozen Chromium host failure sites
 on:
   push:
-    branches: [validate/rebirth-next-web-session-sync]
+    branches: [validate/rebirth-next-web-gateway-start]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-next-web-session-sync' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-next-web-gateway-start' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Observe the existing session handshake and first list pull
+      - name: Observe gateway application and loader start without changing waits
         shell: bash
         run: |
           set -euo pipefail
@@ -80,7 +80,7 @@ jobs:
           [[ $(sha256sum "$p/web_ready_checkpoint.py" | cut -d' ' -f1) = adf8fae707cb7def92b55928a43d6c35954274a3a58fb23c368fc2c302bc6361 ]]
           [[ $(sha256sum "$p/web_ready_module_shapes.py" | cut -d' ' -f1) = 7f3ccf2fe16addd24ae20136f5f0467605c37901cc23a877c90f0a9fa456569d ]]
           [[ $(sha256sum "$p/web_ready_shell.py" | cut -d' ' -f1) = baf6f9e536965cf651211375e996db55e592efa1422fca72d1db67c00523e8a4 ]]
-          [[ $(sha256sum "$p/web_ready_session_sync.py" | cut -d' ' -f1) = cbd6d002b9bab03138cc8214019a242bef4e0fbbbbba2de24d18728470403850 ]]
+          [[ $(sha256sum "$p/web_ready_session_sync.py" | cut -d' ' -f1) = 7353dd2bc3618d6275b145e47bebab5d65a79b19a1f9067d1935982d47a2b427 ]]
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1

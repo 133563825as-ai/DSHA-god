@@ -2,15 +2,27 @@
 import json
 
 KEYS = ('EVENT_OPEN', 'EVENT_READY', 'CONNECTED', 'LIST_START', 'HTTP_SENT', 'HTTP_OK', 'HTTP_ERROR',
-        'HTTP_FAILED', 'RPC_OK', 'RPC_ERROR', 'RPC_THROW', 'STALE', 'LIST_READY', 'GATEWAY_SERVED', 'CONTROLLER_SERVED')
+        'HTTP_FAILED', 'RPC_OK', 'RPC_ERROR', 'RPC_THROW', 'STALE', 'LIST_READY', 'GATEWAY_SERVED', 'CONTROLLER_SERVED',
+        'GATEWAY_FACTORY', 'GATEWAY_APPLY', 'GATEWAY_APPLIED', 'LOADER_ABSENT', 'LOADER_WAIT', 'LOADER_REJECTED',
+        'START_ENTER', 'START_DISPOSED', 'START_NO_INTERACTION', 'CONNECTION_CALL', 'CONNECTION_RETURN',
+        'CONTROLLER_FACTORY', 'CONTROLLER_APPLY', 'CONTROLLER_INSTALLED')
 PATCHES = {
     '@deepseek-ai/dsh-api-gateway/lib/client.browser.js': (
         '97aab2a5482b8f8b3c30092e54750427adb07828ee2c985a038a4534da29c779',
-        [('const source = this.openStream(REMOTE_EVENT_STREAM_ENDPOINT, REMOTE_EVENT_STREAM_PAYLOAD, generationSignal);', 'before', 'EVENT_OPEN'),
+        [('factory: (require) => {', 'after', 'GATEWAY_FACTORY'),
+         ('new ClientRemoteService(ctx);', 'before_after', 'GATEWAY_APPLY'),
+         ('const start = () => {\n\t\t\t\t\tif (disposed || connection.interactions === "none") return;', 'start', 'START_ENTER'),
+         ('loop = connection.start({', 'before', 'CONNECTION_CALL'),
+         ('this.streams.reconnect();\n\t\t\t\t\t\t}\n\t\t\t\t\t});', 'after', 'CONNECTION_RETURN'),
+         ('if (loader === void 0) start();\n\t\t\t\telse loader.await().then(start, () => {});', 'loader', 'LOADER_WAIT'),
+         ('const source = this.openStream(REMOTE_EVENT_STREAM_ENDPOINT, REMOTE_EVENT_STREAM_PAYLOAD, generationSignal);', 'before', 'EVENT_OPEN'),
          ('ready(opening.host);', 'before', 'EVENT_READY')]),
     '@deepseek-ai/dsh-api-session-controller/lib/client.js': (
         '13a1b441f7fe7fa7698a3352b1904e5645fd844e6f63a7c1c5fcef415cfcae4c',
-        [('sessions.handleConnected();', 'before', 'CONNECTED'),
+        [('factory: (require) => {', 'after', 'CONTROLLER_FACTORY'),
+         ('function apply(ctx) {', 'after', 'CONTROLLER_APPLY'),
+         ('rootCtx.reflect.provide("sessions", this, void 0);', 'after', 'CONTROLLER_INSTALLED'),
+         ('sessions.handleConnected();', 'before', 'CONNECTED'),
          ('const result = await this.remote.session.list({});\n\t\t\t\t\t\tif (this.listMutations !== mutations) return;', 'list', 'LIST_START'),
          ('this.listPhase = "ready";', 'after', 'LIST_READY'),
          ('if (!(0, _deepseek_ai_dsh_api_gateway_client.isRemoteFailure)(error)) throw error;\n\t\t\t\t\t\tif (this.listMutations !== mutations) return;', 'before', 'RPC_THROW')]),
@@ -31,6 +43,12 @@ SETUP = r''' const syncMark = key => 'try { console.info("DSHA_WEB_SYNC="+'+key+
          return mark+'\n'+key.slice(0,n)+'\n'+syncMark('result.ok ? "RPC_OK" : "RPC_ERROR"')
            +'\nif (this.listMutations !== mutations) { '+syncMark('"STALE"')+' return; }';
        }
+       if (where === 'before_after') return mark+'\n'+key+'\n'+syncMark('"GATEWAY_APPLIED"');
+       if (where === 'loader') return 'if (loader === void 0) { '+syncMark('"LOADER_ABSENT"')+' start(); }\n'
+         +'else { '+mark+' loader.await().then(start, () => { '+syncMark('"LOADER_REJECTED"')+' }); }';
+       if (where === 'start') return 'const start = () => {\n'+mark+'\n'
+         +'if (disposed) { '+syncMark('"START_DISPOSED"')+' return; }\n'
+         +'if (connection.interactions === "none") { '+syncMark('"START_NO_INTERACTION"')+' return; }';
        return where === 'before' ? mark+'\n'+key : key+'\n'+mark;
      });
    }
@@ -54,9 +72,10 @@ LISTEN = r'''  const isSessionList = request => {
    });
    page.on('requestfailed', request => { if(isSessionList(request)) console.log('DSHA_WEB_SYNC=HTTP_FAILED'); });
    page.on('console', message => {
-     if(message.type()==='info' && /^DSHA_WEB_SYNC=(?:EVENT_OPEN|EVENT_READY|CONNECTED|LIST_START|RPC_OK|RPC_ERROR|RPC_THROW|STALE|LIST_READY)$/.test(message.text())) console.log(message.text());
+     const tag=message.text();
+     if(message.type()==='info' && @CONSOLE_KEYS@.some(k=>tag==='DSHA_WEB_SYNC='+k)) console.log(tag);
    });
-'''
+'''.replace('@CONSOLE_KEYS@', json.dumps([k for k in KEYS if not k.startswith('HTTP_') and not k.endswith('_SERVED')]))
 
 
 def instrument(data):
