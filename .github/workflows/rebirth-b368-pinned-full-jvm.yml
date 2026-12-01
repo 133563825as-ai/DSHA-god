@@ -1,32 +1,25 @@
-name: Rebirth b368 one-byte Robolectric same-origin recheck
+name: Rebirth b368 one-byte Robolectric GCS replica range probe
 on:
   push:
-    branches: [validate/rebirth-b368-robo-after-window-range]
+    branches: [validate/rebirth-b368-robo-gcs-range]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-robo-after-window-range' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-robo-gcs-range' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Verify time, source and one byte without writing a cache
+      - name: Verify GCS replica range without requesting Central
         shell: bash
         run: |
           set -euo pipefail
           umask 077
           set +x
-          now_epoch=$(/usr/bin/date -u +%s)
-          [[ "$now_epoch" =~ ^[1-9][0-9]{9}$ ]]
-          if (( now_epoch < 1796126809 )); then
-            echo B368_ROBO_RANGE_COOLDOWN=HOLD
-            exit 1
-          fi
-          echo B368_ROBO_RANGE_COOLDOWN=ELAPSED
           stage=SOURCE_AND_WORKER
-          trap 'rc=$?; if (( rc )); then printf "B368_ROBO_RANGE_STOP=%s:%d\n" "$stage" "$rc"; fi' EXIT
+          trap 'rc=$?; if (( rc )); then printf "B368_ROBO_GCS_STOP=%s:%d\n" "$stage" "$rc"; fi' EXIT
           p=$(mktemp -d "$RUNNER_TEMP/b368-robo-range-XXXXXXXX")
           mkdir "$p/home"
           c=382f42032b1ef4e3aacc996b4ecf8c844158643b
@@ -43,27 +36,28 @@ jobs:
             git -C "$p/worker" remote add origin "$origin"
             git -C "$p/worker" fetch --quiet --no-tags --depth 1 --filter=blob:none origin "$worker"
             test "$(git -C "$p/worker" rev-parse FETCH_HEAD)" = "$worker"
-            for file in robo_after_window_probe.py robo_supply_once.py; do
+            for file in robo_gcs_probe.py robo_supply_once.py; do
               git -C "$p/worker" show "FETCH_HEAD:$file" > "$p/$file"
             done
           ' git-material "$p" "$c" "$t" "$GITHUB_SHA" >"$p/private.log" 2>&1
-          printf 'B368_ROBO_RANGE_SOURCE=%s:%s\n' "$c" "$t"
+          printf 'B368_ROBO_GCS_SOURCE=%s:%s\n' "$c" "$t"
           [[ $(sha256sum "$p/robolectric-sdk.lock.json" | cut -d' ' -f1) == 9e7380ed24ecccce360943f2b877008a1777b7734cc3361621f4e41645d6ef39 ]]
-          [[ $(sha256sum "$p/robo_after_window_probe.py" | cut -d' ' -f1) == ec4a6c70cb6980cc495d12e552d03c386bbe22cf50ee76ee2b7de6984eab98e8 ]]
+          [[ $(sha256sum "$p/robo_gcs_probe.py" | cut -d' ' -f1) == b3d0bce1b4205a8892e3a1fff120e572cd54e87d50e2e31230a8fb15030dbf5a ]]
           [[ $(sha256sum "$p/robo_supply_once.py" | cut -d' ' -f1) == 1f5c3debd4f13441f9c4a8471d57932178fcabfea32efc31925a5dbceeb27df7 ]]
-          stage=SAME_ORIGIN_RANGE
+          stage=GCS_REPLICA_RANGE
           rc=0
           env -i PATH=/usr/bin:/bin HOME="$p/home" GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_OS="$RUNNER_OS" \
-            /usr/bin/timeout 25 /usr/bin/python3 -sB "$p/robo_after_window_probe.py" "$p/robolectric-sdk.lock.json" >"$p/projection.json" 2>>"$p/private.log" || rc=$?
+            /usr/bin/timeout 25 /usr/bin/python3 -sB "$p/robo_gcs_probe.py" "$p/robolectric-sdk.lock.json" >"$p/projection.json" 2>>"$p/private.log" || rc=$?
           if [[ -s "$p/projection.json" ]]; then
             python3 -IB - "$p/projection.json" <<'PY'
           from datetime import datetime, timezone
           import json, re, sys
           from pathlib import Path
           p=Path(sys.argv[1]); assert p.stat().st_size <= 1024
-          d=json.loads(p.read_bytes()); assert d.keys()=={'state','requestAttempted','httpStatus','retryAfter','probeStartedUtc','verifiedArtifacts','cacheProduced','dispatchAuthorized'}
+          d=json.loads(p.read_bytes()); assert d.keys()=={'mirror','originalRequested','state','requestAttempted','httpStatus','retryAfter','probeStartedUtc','verifiedArtifacts','cacheProduced','dispatchAuthorized'}
+          assert d['mirror']=='GCS_AMERICAS' and d['originalRequested'] is False
           assert d['verifiedArtifacts']==0 and d['cacheProduced'] is d['dispatchAuthorized'] is False
-          assert d['state'] in {'HOLD','RUNNER_REQUIRED','LOCK_REFUSED','LOCK_DRIFT','LOCK_TARGET_MISMATCH','BAD_CLOCK','RANGE_PRESENT','RANGE_RESPONSE_REFUSED','RANGE_BYTE_REFUSED','HTTP_STOP','TRANSPORT_OR_RESPONSE_STOP'}
+          assert d['state'] in {'RUNNER_REQUIRED','LOCK_REFUSED','LOCK_DRIFT','LOCK_TARGET_MISMATCH','BAD_CLOCK','RANGE_PRESENT','RANGE_RESPONSE_REFUSED','RANGE_BYTE_REFUSED','HTTP_STOP','TRANSPORT_OR_RESPONSE_STOP'}
           attempted=d['state'] in {'RANGE_PRESENT','RANGE_RESPONSE_REFUSED','RANGE_BYTE_REFUSED','HTTP_STOP','TRANSPORT_OR_RESPONSE_STOP'}
           assert d['requestAttempted'] is attempted
           status=d['httpStatus']; wait=d['retryAfter']; start=d['probeStartedUtc']
@@ -72,11 +66,11 @@ jobs:
           assert wait is None or (isinstance(wait,str) and (wait in {'missing','invalid','over_7d'} or (re.fullmatch('[0-9]{1,6}',wait) and int(wait)<=604800)))
           assert (start is not None) is attempted
           if attempted:
-              dt=datetime.fromisoformat(start); assert dt.utcoffset()==timezone.utc.utcoffset(dt) and int(dt.timestamp())>=1796126809
+              dt=datetime.fromisoformat(start); assert dt.utcoffset()==timezone.utc.utcoffset(dt)
           if d['state'] in {'RANGE_PRESENT','RANGE_BYTE_REFUSED'}: assert status==206
-          print('B368_ROBO_RANGE_RECEIPT='+json.dumps(d,separators=(',',':')))
+          print('B368_ROBO_GCS_RECEIPT='+json.dumps(d,separators=(',',':')))
           PY
           fi
           (( rc == 0 )) || exit "$rc"
           grep -Fq '"state": "RANGE_PRESENT"' "$p/projection.json"
-          printf 'B368_ROBO_RANGE_ONLY=true\n'
+          printf 'B368_ROBO_GCS_ONLY=true\n'
