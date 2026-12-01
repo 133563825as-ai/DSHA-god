@@ -185,7 +185,8 @@ def main():
     assert len(sys.argv)==3
     src,dst=map(Path,sys.argv[1:])
     assert src.is_file() and not src.is_symlink() and src.name=='test-web-ready-host.mjs'
-    content=with_module_observations(src.read_bytes())
+    from web_ready_shell import instrument_shell
+    content=instrument_shell(with_module_observations(src.read_bytes()))
     # The caller binds this private copy at the original path in a private mount namespace.
     # Running it from another directory would change import.meta paths and test inputs.
     with dst.open('xb') as f:
