@@ -5,7 +5,9 @@ KEYS = ('EVENT_OPEN', 'EVENT_READY', 'CONNECTED', 'LIST_START', 'HTTP_SENT', 'HT
         'HTTP_FAILED', 'RPC_OK', 'RPC_ERROR', 'RPC_THROW', 'STALE', 'LIST_READY', 'GATEWAY_SERVED', 'CONTROLLER_SERVED',
         'GATEWAY_FACTORY', 'GATEWAY_APPLY', 'GATEWAY_APPLIED', 'LOADER_ABSENT', 'LOADER_WAIT', 'LOADER_REJECTED',
         'START_ENTER', 'START_DISPOSED', 'START_NO_INTERACTION', 'CONNECTION_CALL', 'CONNECTION_RETURN',
-        'CONTROLLER_FACTORY', 'CONTROLLER_APPLY', 'CONTROLLER_INSTALLED')
+        'CONTROLLER_FACTORY', 'CONTROLLER_APPLY', 'CONTROLLER_INSTALLED',
+        'WIRE_SERVED', 'WIRE_FACTORY', 'NAV_ONLINE', 'NAV_OFFLINE', 'NAV_UNKNOWN', 'WIRE_LOOP',
+        'OFFLINE_WAIT', 'OFFLINE_WAKE', 'SOURCE_CALL', 'WIRE_STOP')
 PATCHES = {
     '@deepseek-ai/dsh-api-gateway/lib/client.browser.js': (
         '97aab2a5482b8f8b3c30092e54750427adb07828ee2c985a038a4534da29c779',
@@ -26,6 +28,15 @@ PATCHES = {
          ('const result = await this.remote.session.list({});\n\t\t\t\t\t\tif (this.listMutations !== mutations) return;', 'list', 'LIST_START'),
          ('this.listPhase = "ready";', 'after', 'LIST_READY'),
          ('if (!(0, _deepseek_ai_dsh_api_gateway_client.isRemoteFailure)(error)) throw error;\n\t\t\t\t\t\tif (this.listMutations !== mutations) return;', 'before', 'RPC_THROW')]),
+    '@deepseek-ai/dsh-client-connection/lib/client.browser.js': (
+        'dfc3544eb894c74b340a4c4c63a8c125fd2e983df9efed5885712574af994e62',
+        [('factory: (require) => {', 'after', 'WIRE_FACTORY'),
+         ('const initiallyAvailable = browser?.navigator?.onLine;', 'sample', 'NAV_UNKNOWN'),
+         ('async loop() {\n\t\t\t\tlet retry = false;', 'after', 'WIRE_LOOP'),
+         ('if (!this.networkAvailable && !this.immediateRetry) {', 'after', 'OFFLINE_WAIT'),
+         ('await waitForAbort(retryDelay.signal);', 'after', 'OFFLINE_WAKE'),
+         ('() => this.source(ac.signal, reportReady)', 'source', 'SOURCE_CALL'),
+         ('stop() {\n\t\t\t\tthis.running = false;', 'after', 'WIRE_STOP')]),
 }
 
 SETUP = r''' const syncMark = key => 'try { console.info("DSHA_WEB_SYNC="+'+key+'); } catch (_) {}';
@@ -49,10 +60,12 @@ SETUP = r''' const syncMark = key => 'try { console.info("DSHA_WEB_SYNC="+'+key+
        if (where === 'start') return 'const start = () => {\n'+mark+'\n'
          +'if (disposed) { '+syncMark('"START_DISPOSED"')+' return; }\n'
          +'if (connection.interactions === "none") { '+syncMark('"START_NO_INTERACTION"')+' return; }';
-       return where === 'before' ? mark+'\n'+key : key+'\n'+mark;
+       if (where === 'sample') return key+'\n'+syncMark('initiallyAvailable === true ? "NAV_ONLINE" : initiallyAvailable === false ? "NAV_OFFLINE" : "NAV_UNKNOWN"');
+        if (where === 'source') return '() => { '+mark+' return this.source(ac.signal, reportReady); }';
+        return where === 'before' ? mark+'\n'+key : key+'\n'+mark;
      });
    }
-   return [canonical,changed,file.includes('/dsh-api-gateway/')?'GATEWAY_SERVED':'CONTROLLER_SERVED'];
+   return [canonical,changed,file.includes('/dsh-api-gateway/')?'GATEWAY_SERVED':file.includes('/dsh-client-connection/')?'WIRE_SERVED':'CONTROLLER_SERVED'];
  });
 '''.replace('@PATCHES@', json.dumps(PATCHES))
 ROUTE = r'''    const syncServed=[];
