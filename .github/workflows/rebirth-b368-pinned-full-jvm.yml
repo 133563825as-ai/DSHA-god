@@ -1,14 +1,14 @@
 name: Rebirth b368 unfiltered offline Debug JVM
 on:
   push:
-    branches: [validate/rebirth-b368-full-jvm-robo-gcs]
+    branches: [validate/rebirth-b368-full-jvm-census-rows]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-full-jvm-robo-gcs' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-b368-full-jvm-census-rows' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -94,7 +94,7 @@ jobs:
           [[ $(sha256sum "$p/online_b368_compile_supply.init.gradle" | cut -d' ' -f1) = 92a35e741f317f1fc2025edab4e500ca03c5923fea0ecdb6bac38e95cfa90613 ]]
           [[ $(sha256sum "$p/online_b368_compile_monitor.py" | cut -d' ' -f1) = f17b38bbd26b3d7ff72a5e72a9d5a49abf5d85f43428672682a2ff3bcd84d18b ]]
           [[ $(sha256sum "$p/online_b368_full_jvm.py" | cut -d' ' -f1) = 08af36c130a4cc91fad3bd34e3ea9c711608864e6e90a7c47ccf95aad24dadb3 ]]
-          [[ $(sha256sum "$p/online_b368_jvm_failure_readback.py" | cut -d' ' -f1) = b9186070635991f078ae3975295e61aadc48d57490729f867d556a34375ecc0c ]]
+          [[ $(sha256sum "$p/online_b368_jvm_failure_readback.py" | cut -d' ' -f1) = e37c766e2ddd5970ada986c1bcdbb4fcb74902a763db2e45088772f8d95ce635 ]]
           [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
           [[ $(sha256sum "$p/robo_gcs_supply.py" | cut -d' ' -f1) = 2b9068de2f8ec7225c541e210d3a1649a4fb011d7d341b96d629f3701186dd78 ]]
           stage=NODE
