@@ -40,6 +40,7 @@ def main(p, expected_raw, code):
     from web_ready_checkpoint import ack_markers, failure_shape, reached
     from web_ready_module_shapes import registry, shape
     from web_ready_shell import summarize
+    from web_ready_session_sync import summarize as summarize_sync
     path = p / 'manifest.json'
     assert path.is_file() and not path.is_symlink() and 0 < path.stat().st_size < 2**20
     report = json.loads(path.read_bytes())
@@ -57,6 +58,7 @@ def main(p, expected_raw, code):
     markers.append(shape(log))
     markers.append(registry(log, last))
     markers.append(summarize(log))
+    markers.append(summarize_sync(log))
     print(*markers, sep='\n')
 
 

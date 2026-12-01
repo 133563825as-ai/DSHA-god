@@ -1,18 +1,18 @@
 name: Rebirth b368 frozen Chromium host failure sites
 on:
   push:
-    branches: [validate/rebirth-next-web-ready-shell]
+    branches: [validate/rebirth-next-web-session-sync]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-next-web-ready-shell' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-next-web-session-sync' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Observe the welcome consumer without changing the original wait
+      - name: Observe the existing session handshake and first list pull
         shell: bash
         run: |
           set -euo pipefail
@@ -68,18 +68,19 @@ jobs:
             test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
             git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
             git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-              for f in browser_raw_readback.py online_b368_jvm_x64_fixture.py browser_host_state.py web_ready_checkpoint.py web_ready_module_shapes.py web_ready_shell.py; do git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"; done
+              for f in browser_raw_readback.py online_b368_jvm_x64_fixture.py browser_host_state.py web_ready_checkpoint.py web_ready_module_shapes.py web_ready_shell.py web_ready_session_sync.py; do git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"; done
              git -C "$1/worker" show FETCH_HEAD:baseline-runtime-descriptor.json > "$1/baseline-runtime-descriptor.json"
           ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
           [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
           [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
           [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4cf14ffd0d773246b8f6f96d280477606610828ede9a6c893ee95f931420d98f ]]
           [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
-          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = fb24cbc0801aff2e24ef352195dc04ccb339aed2b644769bd7e14cc0d27ed05f ]]
+          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = 76bd127a577e73c784422b75f5c0c96c9502f882457fe4e175609183ee2f9175 ]]
           [[ $(sha256sum "$p/browser_host_state.py" | cut -d' ' -f1) = 464cb566b15e38d8cf745e2502f399d445b9d4cce61e15bf37db99fd29d74e58 ]]
-          [[ $(sha256sum "$p/web_ready_checkpoint.py" | cut -d' ' -f1) = 4020fc3b5fd3a1e4623ad232ff52d5e1abb37e56e2daa9898e97b60d7da19aa3 ]]
+          [[ $(sha256sum "$p/web_ready_checkpoint.py" | cut -d' ' -f1) = adf8fae707cb7def92b55928a43d6c35954274a3a58fb23c368fc2c302bc6361 ]]
           [[ $(sha256sum "$p/web_ready_module_shapes.py" | cut -d' ' -f1) = 7f3ccf2fe16addd24ae20136f5f0467605c37901cc23a877c90f0a9fa456569d ]]
           [[ $(sha256sum "$p/web_ready_shell.py" | cut -d' ' -f1) = baf6f9e536965cf651211375e996db55e592efa1422fca72d1db67c00523e8a4 ]]
+          [[ $(sha256sum "$p/web_ready_session_sync.py" | cut -d' ' -f1) = cbd6d002b9bab03138cc8214019a242bef4e0fbbbbba2de24d18728470403850 ]]
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
