@@ -115,13 +115,14 @@ def instrument(data):
 
 
 def with_module_observations(data):
-    from web_ready_module_shapes import CONSOLE, INJECT, ROUTE
+    from web_ready_module_shapes import CONSOLE, INJECT, REGISTRY_AT_FAILURE, ROUTE
     original = instrument(data)
     hold = b' let patched=0,heldMutation=false,releaseMutation;\n'
     route = b'    patched++;return route.fulfill({response,body});\n'
     before = b" await page.addInitScript({content:'window.__DSHA_NATIVE_PLUGINS__=true;'});\n"
     pairs = [(hold,INJECT.encode('utf8')+hold),(route,ROUTE.encode('utf8')),
-             (before,CONSOLE.encode('utf8')+before)]
+             (before,CONSOLE.encode('utf8')+before),
+             (ACK_AT_FAILURE,REGISTRY_AT_FAILURE+ACK_AT_FAILURE)]
     updated = original
     for key,value in pairs:
         assert updated.count(key)==1
