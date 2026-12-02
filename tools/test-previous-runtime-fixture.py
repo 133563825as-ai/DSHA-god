@@ -5,6 +5,7 @@ from contextlib import ExitStack, redirect_stderr
 import hashlib
 import importlib.util
 import io
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -143,10 +144,13 @@ class PreviousRuntimeFixtureTest(unittest.TestCase):
         inputs = self.inputs(None, archive)
         with patch.multiple(runner.previous_runtime_fixture, ARCHIVE_BYTES=len(content), ARCHIVE_SHA256=digest), \
                 patch.object(child, 'OLD_ARCHIVE_SHA', digest), \
+                patch.object(runner.previous_runtime_report, 'verify', return_value={'status': 'PASS'}) as receipt, \
                 patch.object(runner.subprocess, 'run', return_value=argparse.Namespace(returncode=0)) as run:
             item = runner.run_one(inputs, self.row, self.directory)
             self.assertEqual(item['status'], 'PASS', item)
             self.assertEqual(item['previousRuntimeArchiveRecheck'], 'PASS')
+            self.assertEqual(item['previousRuntimeReport'], {'status': 'PASS'})
+            receipt.assert_called_once()
             argv = run.call_args.args[0][3:]
             self.assertEqual(argv, ['--old-archive', str(archive.resolve())])
             self.assertEqual(run.call_args.kwargs['timeout'], 120)
@@ -179,6 +183,7 @@ class PreviousRuntimeFixtureTest(unittest.TestCase):
 
                 with patch.multiple(runner.previous_runtime_fixture, ARCHIVE_BYTES=len(content),
                                     ARCHIVE_SHA256=hashlib.sha256(content).hexdigest()), \
+                        patch.object(runner.previous_runtime_report, 'verify', return_value={'status': 'PASS'}) as receipt, \
                         patch.object(runner.subprocess, 'run', side_effect=child_result):
                     item = runner.run_one(inputs, self.row, self.directory)
                 self.assertEqual(item['status'], expected)
@@ -188,6 +193,72 @@ class PreviousRuntimeFixtureTest(unittest.TestCase):
                 else:
                     self.assertEqual(item['exitCode'], exit_code)
                 self.assertEqual(item.get('childExitStatus'), 'PASS' if exit_code == 0 else None)
+                self.assertEqual(receipt.call_count, int(exit_code == 0))
+
+    def test_missing_child_report_cannot_count_as_archive_pass(self):
+        digest = hashlib.sha256(self.good_bytes).hexdigest()
+        with patch.multiple(runner.previous_runtime_fixture, ARCHIVE_BYTES=len(self.good_bytes), ARCHIVE_SHA256=digest), \
+                patch.object(runner, 'ROOT', self.directory.resolve()), \
+                patch.object(runner.subprocess, 'run', return_value=argparse.Namespace(returncode=0)):
+            item = runner.run_one(self.inputs(None, self.good), self.row, self.directory)
+        self.assertEqual((item['status'], item['exitCode']), ('FAILED', 0))
+        self.assertEqual(item['previousRuntimeArchiveRecheck'], 'PASS')
+        self.assertEqual(item['error'], 'HOST_PREVIOUS_RUNTIME_REPORT_INVALID')
+
+    def test_archive_report_binds_fresh_output_and_module_receipts(self):
+        verifier = runner.previous_runtime_report
+        root = self.directory.resolve()
+        folder = root / 'app/build/build193-java-chain-test-only'
+        folder.mkdir(parents=True)
+        # Use the actual selected chain metadata; all receipts below are synthetic.
+        chains, _ = verifier.load_chains(ROOT / 'app/src/main/assets', verifier.VERSION)
+        report_file = folder / 'result.json'
+        prod = root / 'app/src/main/java/com/deepseekharness/app/util'
+        prod.mkdir(parents=True)
+        hashes = {}
+        for name in ('ManagedPatchChain.java', 'ExactTextPatch.java'):
+            data = b'test-only ' + name.encode()
+            (prod / name).write_bytes(data)
+            hashes[name] = hashlib.sha256(data).hexdigest()
+        rows = []
+        for i, (module, chain) in enumerate(chains.items()):
+            names = [name for name, _, _ in chain]
+            absent = module in verifier.ABSENT
+            rows.append(dict(module=module, recipes=names, previousPatchCounts=dict.fromkeys(names, 0),
+                             previousModule=verifier.OLD_FRONTEND if module.startswith('@deepseek-ai/dsh-web-frontend/dist/assets/index-') else module,
+                             sourceSha256='1'*64, currentSha256='2'*64, previousSha256=None if absent else '3'*64,
+                             predecessorPartialVariantsExecuted=0,
+                             predecessorControl='not-applicable' if absent else 'no-signed-predecessor-patches'))
+            target = folder / str(i)
+            target.mkdir()
+            (target / 'name.txt').write_bytes(module.encode())
+            (target / 'predecessor-executed-count.txt').write_bytes(b'0')
+        obj = dict(historicalInput='actual build212 archive', previousApkSha256=None, previousApkUrl=None,
+                   previousBuild=212, previousGeneration='0.2.1-rc.3', previousArchiveSha256=child.OLD_ARCHIVE_SHA,
+                   currentDshVersion=verifier.VERSION, exactNewApkValidation=False, apkSha256=None, deviceValidation=False,
+                   productionAlgorithmSha256=hashes, output=str(folder), status='PASS', exitCode=0,
+                   activeModuleCount=len(chains), modules=rows, predecessorExecutionReceiptsComplete=True,
+                   predecessorPartialVariants=0, predecessorNegativeControls=[])
+        correct = json.dumps(obj).encode()
+        report_file.write_bytes(correct)
+        with patch.object(verifier, 'load_chains', return_value=(chains, [])):
+            verify = lambda before=set(): verifier.verify(root, before, child.OLD_ARCHIVE_SHA)
+            self.assertEqual(verify()['moduleCount'], len(chains))
+            with self.assertRaisesRegex(ValueError, 'HOST_PREVIOUS_RUNTIME_REPORT_INVALID'):
+                verify({folder})
+            for blob in ((b'{"status":"PASS",'+correct[1:]), json.dumps(dict(obj, modules=rows[:-1])).encode(),
+                         json.dumps(dict(obj, previousApkSha256='1'*64)).encode()):
+                report_file.write_bytes(blob)
+                with self.assertRaisesRegex(ValueError, 'HOST_PREVIOUS_RUNTIME_REPORT_INVALID'):
+                    verify()
+            report_file.write_bytes(correct)
+            (folder/'0/predecessor-executed-count.txt').write_bytes(b'1')
+            with self.assertRaisesRegex(ValueError, 'HOST_PREVIOUS_RUNTIME_REPORT_INVALID'):
+                verify()
+            (folder/'0/predecessor-executed-count.txt').write_bytes(b'0')
+            (folder.parent/'build193-java-chain-extra').mkdir()
+            with self.assertRaisesRegex(ValueError, 'HOST_PREVIOUS_RUNTIME_REPORT_INVALID'):
+                verify()
 
 
 if __name__ == '__main__':

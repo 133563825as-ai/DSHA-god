@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 _previous_spec = importlib.util.spec_from_file_location("previous_runtime_fixture", ROOT / "tools/previous-runtime-fixture.py")
 previous_runtime_fixture = importlib.util.module_from_spec(_previous_spec)
 _previous_spec.loader.exec_module(previous_runtime_fixture)
+_report_spec = importlib.util.spec_from_file_location("previous_runtime_report", ROOT / "tools/previous-runtime-report.py")
+previous_runtime_report = importlib.util.module_from_spec(_report_spec)
+_report_spec.loader.exec_module(previous_runtime_report)
 MANIFEST = ROOT / "tools/host-tests.manifest.json"
 STAGES = ("fast", "runtime", "package", "windows", "linux")
 REQUIRES = {"node24", "python39", "powershell", "raw", "managed", "browser", "browser_react", "jdk17", "pnpm", "current_archive", "tar", "guide_fixture", "native_host", "generated_recovery", "mobile_upstream", "git_bash", "toolchains", "debug_classes", "linux_node", "linux_publish_packages", "semver_reference", "previous_runtime"}
@@ -337,9 +340,13 @@ def run_one(inputs, row, output):
                 command += [str(path)] + args;env=inputs.environment(fixture,row,values)
             if row["path"] == "tools/test-vscreen-protocol.py" and getattr(inputs.args, "vscreen_offline_material", None) is not None:
                 command += ["--offline-material", str(inputs.args.vscreen_offline_material)]
+            existing_reports = previous_runtime_report.directories(ROOT / "app/build") if archive is not None else None
             item["command"] = command
             result = subprocess.run(command, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=row["timeoutSeconds"], check=False)
             item.update(exitCode=result.returncode,status="PASS" if result.returncode==0 else "FAILED")
+            if archive is not None and result.returncode == 0:
+                item["previousRuntimeReport"] = previous_runtime_report.verify(
+                    ROOT, existing_reports, previous_runtime_fixture.ARCHIVE_SHA256)
     except Exception as error:
         item.update(error=str(error),errorType=type(error).__name__,status="TIMEOUT" if isinstance(error,subprocess.TimeoutExpired) else "FAILED")
         with log.open("ab") as stream: stream.write(("\nRUNNER_ERROR: "+str(error)+"\n").encode("utf-8"))
