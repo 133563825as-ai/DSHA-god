@@ -39,7 +39,7 @@ PATCHES = {
          ('stop() {\n\t\t\t\tthis.running = false;', 'after', 'WIRE_STOP')]),
 }
 
-SETUP = r''' const syncMark = key => 'try { console.info("DSHA_WEB_SYNC="+'+key+'); } catch (_) {}';
+SETUP = r''' const syncMark = key => 'try { console.info("DSHA_WEB_SYNC="+('+key+')); } catch (_) {}';
  const syncSources = Object.entries(@PATCHES@).map(([file,[pin,points]]) => {
    const original = fs.readFileSync(path.join(runtime,'node_modules',file),'utf8');
    assert.equal(createHash('sha256').update(original).digest('hex'),pin);
