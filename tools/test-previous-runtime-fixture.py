@@ -146,6 +146,7 @@ class PreviousRuntimeFixtureTest(unittest.TestCase):
                 patch.object(runner.subprocess, 'run', return_value=argparse.Namespace(returncode=0)) as run:
             item = runner.run_one(inputs, self.row, self.directory)
             self.assertEqual(item['status'], 'PASS', item)
+            self.assertEqual(item['previousRuntimeArchiveRecheck'], 'PASS')
             argv = run.call_args.args[0][3:]
             self.assertEqual(argv, ['--old-archive', str(archive.resolve())])
             self.assertEqual(run.call_args.kwargs['timeout'], 120)
@@ -161,6 +162,32 @@ class PreviousRuntimeFixtureTest(unittest.TestCase):
             self.values(None, self.directory / 'missing.tar')
         with self.assertRaisesRegex(ValueError, 'HOST_PREVIOUS_RUNTIME_INPUT_CONFLICT'):
             self.values(self.good, archive)
+
+    def test_archive_recheck_invalidates_pass_without_masking_failure_or_timeout(self):
+        archive = self.directory / 'test-only-archive.tar'
+        content = b'test-only pinned archive'
+        inputs = self.inputs(None, archive)
+        for exit_code, expected in ((0, 'FAILED_FIXTURE_INVALIDATED'), (7, 'FAILED'), (None, 'TIMEOUT')):
+            with self.subTest(exit_code=exit_code):
+                archive.write_bytes(content)
+
+                def child_result(*args, **kwargs):
+                    archive.write_bytes(b'X' + content[1:])
+                    if exit_code is None:
+                        raise runner.subprocess.TimeoutExpired(args[0], kwargs['timeout'])
+                    return argparse.Namespace(returncode=exit_code)
+
+                with patch.multiple(runner.previous_runtime_fixture, ARCHIVE_BYTES=len(content),
+                                    ARCHIVE_SHA256=hashlib.sha256(content).hexdigest()), \
+                        patch.object(runner.subprocess, 'run', side_effect=child_result):
+                    item = runner.run_one(inputs, self.row, self.directory)
+                self.assertEqual(item['status'], expected)
+                self.assertEqual(item['previousRuntimeArchiveRecheck'], 'FAILED')
+                if exit_code is None:
+                    self.assertEqual(item['errorType'], 'TimeoutExpired')
+                else:
+                    self.assertEqual(item['exitCode'], exit_code)
+                self.assertEqual(item.get('childExitStatus'), 'PASS' if exit_code == 0 else None)
 
 
 if __name__ == '__main__':

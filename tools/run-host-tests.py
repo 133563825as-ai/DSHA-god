@@ -298,6 +298,7 @@ def resolve(value, values):
 def run_one(inputs, row, output):
     started = time.monotonic(); log = output / (Path(row["path"]).name + ".log")
     item = {"path": row["path"], "status": "FAILED", "log": str(log.relative_to(ROOT)) if log.is_relative_to(ROOT) else str(log)}
+    archive = None
     try:
         with tempfile.TemporaryDirectory(prefix="host-test-", dir=output) as temporary, log.open("wb") as stream:
             fixture = Path(temporary).resolve(); values = inputs.values(fixture, row)
@@ -306,7 +307,10 @@ def run_one(inputs, row, output):
             args = []
             for value in row["args"]:
                 if value == HISTORY_ARG:
-                    args.extend(values["previousRuntimeInput"])
+                    flag, source = values["previousRuntimeInput"]
+                    args.extend((flag, source))
+                    if flag == "--old-archive":
+                        archive = source
                 elif value == "{apks}":
                     if not inputs.args.apks: raise ValueError("PACKAGE_TEST_NEEDS_APKS")
                     args.extend(str(Path(file).resolve()) for file in inputs.args.apks)
@@ -339,6 +343,16 @@ def run_one(inputs, row, output):
     except Exception as error:
         item.update(error=str(error),errorType=type(error).__name__,status="TIMEOUT" if isinstance(error,subprocess.TimeoutExpired) else "FAILED")
         with log.open("ab") as stream: stream.write(("\nRUNNER_ERROR: "+str(error)+"\n").encode("utf-8"))
+    finally:
+        if archive is not None:
+            try:
+                if previous_runtime_fixture.verify_archive(archive) != Path(archive):
+                    raise ValueError("PREVIOUS_RUNTIME_ARCHIVE_PATH_CHANGED")
+                item["previousRuntimeArchiveRecheck"] = "PASS"
+            except (OSError, ValueError):
+                item["previousRuntimeArchiveRecheck"] = "FAILED"
+                if item["status"] == "PASS":
+                    item.update(status="FAILED_FIXTURE_INVALIDATED", childExitStatus="PASS")
     item["seconds"] = round(time.monotonic()-started,3)
     if log.is_file(): item["logSha256"] = hashlib.sha256(log.read_bytes()).hexdigest()
     return item
