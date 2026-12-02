@@ -91,6 +91,11 @@ class MutationSafety(unittest.TestCase):
         self.source.symlink_to(self.original)
         self.refused("ROOT_NATIVE_MUTATION_SOURCE_REFUSED")
 
+    def test_hardlink_to_another_tree_is_refused(self):
+        self.source.unlink()
+        os.link(self.original, self.source)
+        self.refused("ROOT_NATIVE_MUTATION_SOURCE_REFUSED")
+
     def test_explicit_temporary_copy_is_the_only_mutation_target(self):
         before = self.source.read_bytes()
         result = self.run_tool()

@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -18,8 +19,46 @@ EXPECTED = {
 }
 
 
+def mutation_source():
+    # 防止日常误用，不是对能伪造环境和文件的同 UID 代码建立沙箱。
+    if (os.environ.get("GITHUB_ACTIONS") != "true"
+            or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
+            or os.environ.get("RUNNER_OS") != "Linux"):
+        raise SystemExit("ROOT_NATIVE_MUTATION_CI_ONLY")
+    workspace_value = os.environ.get("GITHUB_WORKSPACE", "")
+    temporary_value = os.environ.get("RUNNER_TEMP", "")
+    if not workspace_value or not Path(workspace_value).is_absolute():
+        raise SystemExit("ROOT_NATIVE_MUTATION_WORKSPACE_REFUSED")
+    workspace = Path(workspace_value).resolve()
+    if ROOT == workspace or workspace in ROOT.parents or ROOT in workspace.parents:
+        raise SystemExit("ROOT_NATIVE_MUTATION_WORKSPACE_REFUSED")
+    if not temporary_value or not Path(temporary_value).is_absolute():
+        raise SystemExit("ROOT_NATIVE_MUTATION_OUTSIDE_TEMP")
+    temporary = Path(temporary_value).resolve()
+    if temporary not in ROOT.parents:
+        raise SystemExit("ROOT_NATIVE_MUTATION_OUTSIDE_TEMP")
+    try:
+        if (not SOURCE.is_file() or SOURCE.resolve(strict=True) != SOURCE.absolute()
+                or SOURCE.stat().st_nlink != 1):
+            raise SystemExit("ROOT_NATIVE_MUTATION_SOURCE_REFUSED")
+        payload = SOURCE.read_bytes()
+    except OSError:
+        raise SystemExit("ROOT_NATIVE_MUTATION_SOURCE_REFUSED")
+    marker = ROOT / ".root-native-negative-copy.json"
+    try:
+        proof = json.loads(marker.read_text(encoding="utf-8"))
+        commit = os.environ.get("GITHUB_SHA", "")
+        if (marker.is_symlink() or not isinstance(proof, dict) or len(commit) != 40
+                or proof.get("commit") != commit
+                or proof.get("sourceSha256") != hashlib.sha256(payload).hexdigest()):
+            raise ValueError("copy proof mismatch")
+    except (OSError, ValueError, UnicodeError):
+        raise SystemExit("ROOT_NATIVE_MUTATION_COPY_PROOF_INVALID")
+    return payload.decode("utf-8")
+
+
 def mutate():
-    source = SOURCE.read_text(encoding="utf-8")
+    source = mutation_source()
     method = source.index("  private static String runPrivileged(")
     start = source.index("      if (!config.writeRootRequest(", method)
     marker = "        return rootAuthorityChanged();"
@@ -33,7 +72,8 @@ def mutate():
         "          helper.getOutputStream(), request.toString().getBytes(StandardCharsets.UTF_8));"
     )
     changed = source[:start] + replacement + source[end:]
-    SOURCE.write_text(changed, encoding="utf-8", newline="\n")
+    with SOURCE.open("w", encoding="utf-8", newline="\n") as output:
+        output.write(changed)
     print(json.dumps({"mutation": "remove-final-native-root-gate",
                       "before": hashlib.sha256(source.encode()).hexdigest(),
                       "after": hashlib.sha256(changed.encode()).hexdigest()}))

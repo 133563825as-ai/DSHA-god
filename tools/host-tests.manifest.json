@@ -2,6 +2,16 @@
   "schema": 1,
   "tests": [
     {
+      "path": "tools/test-root-native-negative-safety.py",
+      "stage": "fast",
+      "requires": ["python39"],
+      "args": [],
+      "timeoutSeconds": 60,
+      "environment": {},
+      "reason": "Negative-control operator safeguards; synthetic temporary text only, no project source or device mutation.",
+      "cli": "No arguments; environment and copy proofs are synthetic controls, not hostile-code isolation."
+    },
+    {
       "path": "tools/test-root-final-commit.py",
       "stage": "fast",
       "requires": ["python39", "jdk17"],

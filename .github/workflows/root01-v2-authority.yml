@@ -61,12 +61,29 @@ jobs:
             robolectric-android-all-${{ hashFiles('tools/robolectric-sdk.lock.json') }}-partial-
       - name: Prepare exact Robolectric dependencies
         run: python3 tools/prepare-robolectric-sdks.py --dir "$RUNNER_TEMP/robolectric-deps"
-      - name: Remove final native gate only in the runner checkout
+      - name: Prepare an explicit temporary negative-control copy
+        run: |
+          mutation_dir=$(mktemp -d "$RUNNER_TEMP/root-native-negative.XXXXXX")
+          cp -a --reflink=auto "$GITHUB_WORKSPACE/." "$mutation_dir/"
+          export ROOT_NATIVE_MUTATION_DIR="$mutation_dir"
+          echo "ROOT_NATIVE_MUTATION_DIR=$mutation_dir" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path(os.environ['ROOT_NATIVE_MUTATION_DIR'])
+          source = root / 'app/src/main/java/com/deepseekharness/app/RootShell.java'
+          proof = {'commit': os.environ['GITHUB_SHA'],
+                   'sourceSha256': hashlib.sha256(source.read_bytes()).hexdigest()}
+          (root / '.root-native-negative-copy.json').write_text(json.dumps(proof), encoding='utf-8')
+          PY
+      - name: Remove final native gate only in the marked temporary copy
+        working-directory: ${{ env.ROOT_NATIVE_MUTATION_DIR }}
         run: |
           python3 tools/root-native-negative.py mutate
           python3 tools/prepare-runtime-descriptor.py --write
           python3 tools/verify-runtime-descriptor-source.py
       - name: Require exactly seven intended native wiring failures
+        working-directory: ${{ env.ROOT_NATIVE_MUTATION_DIR }}
         env:
           DSHA_ROBOLECTRIC_DEPENDENCY_DIR: ${{ runner.temp }}/robolectric-deps
         run: |
@@ -82,9 +99,9 @@ jobs:
         with:
           name: root-native-wiring-negative-results
           path: |
-            root-native-negative.log
-            root-native-negative-receipt.json
-            app/build/test-results/testStandardDebugUnitTest
+            ${{ env.ROOT_NATIVE_MUTATION_DIR }}/root-native-negative.log
+            ${{ env.ROOT_NATIVE_MUTATION_DIR }}/root-native-negative-receipt.json
+            ${{ env.ROOT_NATIVE_MUTATION_DIR }}/app/build/test-results/testStandardDebugUnitTest
           if-no-files-found: error
   normalize-inputs:
     if: github.event_name == 'workflow_dispatch' && inputs.normalize
