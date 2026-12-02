@@ -185,33 +185,15 @@ jobs:
         run: |
           set -Eeuo pipefail
           trap 'rc=$?; printf "::error::gate=l3-historical-input exitCode=%s\n" "$rc"; exit "$rc"' ERR
-          python3 - <<'PY'
-          import importlib.util, os, pathlib, urllib.request
-          spec = importlib.util.spec_from_file_location('previous_fixture', 'tools/previous-runtime-fixture.py')
-          fixture = importlib.util.module_from_spec(spec); spec.loader.exec_module(fixture)
-          source = pathlib.Path(os.environ['RUNNER_TEMP']) / 'rebirth-previous-runtime.apk'
-          if source.exists():
-              raise SystemExit('HISTORICAL_FIXTURE_TARGET_EXISTS')
-          request = urllib.request.Request(fixture.CONTRACT.url, headers={'User-Agent': 'DSHA-Rebirth-Test-CI'})
-          with urllib.request.urlopen(request, timeout=60) as response, source.open('xb') as output:
-              size = 0
-              while True:
-                  chunk = response.read(1024 * 1024)
-                  if not chunk:
-                      break
-                  size += len(chunk)
-                  if size > 512 * 1024 * 1024:
-                      raise SystemExit('HISTORICAL_FIXTURE_SIZE_LIMIT')
-                  output.write(chunk)
-          fixture.verify_apk(source)
-          PY
+          umask 077
+          timeout 300 python3 -B tools/fetch-previous-runtime-archive.py "$RUNNER_TEMP/rebirth-previous-runtime.bin"
       - name: L3 complete runtime gates
         id: l3_runtime
         shell: bash
         run: |
           set -Eeuo pipefail
           trap 'rc=$?; printf "::error::gate=l3-runtime exitCode=%s\n" "$rc"; exit "$rc"' ERR
-          python3 tools/run-host-tests.py --stage runtime --raw "$DSHA_TEST_RUNTIME" --managed "$DSHA_TEST_MANAGED_RUNTIME" --jdk "$JAVA_HOME" --toolchain-root "$RUNNER_TEMP/rebirth-toolchains" --pnpm-cli "$RUNNER_TEMP/rebirth-pnpm/dist/pnpm.cjs" --previous-runtime-apk "$RUNNER_TEMP/rebirth-previous-runtime.apk" --playwright "$GITHUB_WORKSPACE/tools/ci-browser/node_modules/playwright" --browsers-path "$PLAYWRIGHT_BROWSERS_PATH" --output app/build/host-runtime-rebirth-ci 2>&1 | tee out/rebirth-validation/host-runtime.log
+          python3 tools/run-host-tests.py --stage runtime --raw "$DSHA_TEST_RUNTIME" --managed "$DSHA_TEST_MANAGED_RUNTIME" --jdk "$JAVA_HOME" --toolchain-root "$RUNNER_TEMP/rebirth-toolchains" --pnpm-cli "$RUNNER_TEMP/rebirth-pnpm/dist/pnpm.cjs" --previous-runtime-archive "$RUNNER_TEMP/rebirth-previous-runtime.bin" --playwright "$GITHUB_WORKSPACE/tools/ci-browser/node_modules/playwright" --browsers-path "$PLAYWRIGHT_BROWSERS_PATH" --output app/build/host-runtime-rebirth-ci 2>&1 | tee out/rebirth-validation/host-runtime.log
       - name: Upload complete host evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

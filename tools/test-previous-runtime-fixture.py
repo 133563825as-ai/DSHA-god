@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import zlib
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -259,6 +260,41 @@ class PreviousRuntimeFixtureTest(unittest.TestCase):
             (folder.parent/'build193-java-chain-extra').mkdir()
             with self.assertRaisesRegex(ValueError, 'HOST_PREVIOUS_RUNTIME_REPORT_INVALID'):
                 verify()
+
+    def test_archive_supply_only_publishes_verified_member(self):
+        supply = load('previous_fixture_test_supply', 'fetch-previous-runtime-archive.py')
+        self.assertEqual(supply.END - supply.START + 1, supply.fixture.ARCHIVE_BYTES)
+        self.assertEqual(supply.fixture.ARCHIVE_SHA256, child.OLD_ARCHIVE_SHA)
+        self.assertFalse(supply.trusted('https://example.invalid/same.zip'))
+        self.assertFalse(supply.trusted('https://github.com/old.apk'))
+        self.assertFalse(supply.trusted('http://github.com/same.zip'))
+        target = self.directory / 'verified.bin'
+        body = b'test-only archive member'
+        with patch.multiple(supply, START=10, END=9+len(body), ZIP_SIZE=100,
+                            RANGE=f'bytes=10-{9+len(body)}', CRC=zlib.crc32(body)), \
+                patch.multiple(supply.fixture, ARCHIVE_BYTES=len(body), ARCHIVE_SHA256=hashlib.sha256(body).hexdigest()):
+            def opener(data, status=206, origin=supply.URL, encoding='identity', range_header=None):
+                def open_url(request, timeout):
+                    self.assertEqual(request.get_header('Range'), supply.RANGE)
+                    self.assertEqual(request.get_header('Accept-encoding'), 'identity')
+                    response = io.BytesIO(data)
+                    response.status, response.url = status, origin
+                    response.headers = {'Content-Range': range_header or f'bytes 10-{9+len(body)}/100',
+                                        'Content-Encoding': encoding}
+                    return response
+                return open_url
+            negative = [opener(body, status=200), opener(body, range_header='bytes 0-0/100'),
+                        opener(body, encoding='gzip'), opener(body, origin='https://example.invalid/wrong'),
+                        opener(body[:-1]), opener(b'X'+body[1:]), opener(body+b'X')]
+            for i, mock in enumerate(negative):
+                item = self.directory / f'rejected-{i}.bin'
+                with self.assertRaisesRegex(ValueError, 'HISTORICAL_FIXTURE_'):
+                    supply.fetch(item, mock)
+                self.assertFalse(item.exists())
+            supply.fetch(target, opener(body))
+            self.assertEqual(target.read_bytes(), body)
+            with self.assertRaisesRegex(ValueError, 'TARGET_EXISTS'):
+                supply.fetch(target, opener(body))
 
 
 if __name__ == '__main__':

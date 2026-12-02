@@ -67,7 +67,10 @@ class CandidateWorkflowTest(unittest.TestCase):
         self.assertIn("rust_host: true", source)
         self.assertIn("--stage runtime", source)
         self.assertIn("--managed", source)
-        self.assertIn("--previous-runtime-apk", source)
+        self.assertIn('tools/fetch-previous-runtime-archive.py "$RUNNER_TEMP/rebirth-previous-runtime.bin"', source)
+        self.assertIn('--previous-runtime-archive "$RUNNER_TEMP/rebirth-previous-runtime.bin"', source)
+        self.assertNotIn('--previous-runtime-apk', source)
+        self.assertNotIn('rebirth-previous-runtime.apk', source)
         self.assertIn("--pnpm-cli", source)
         self.assertIn("TEST_ONLY_FORBIDS_ARTIFACT_TASKS", source)
         for forbidden in ("secrets.", "push:", "20261105e", "db59aed4"):
