@@ -1,4 +1,5 @@
 import groovy.json.JsonSlurper
+import org.gradle.api.GradleException
 import org.gradle.api.artifacts.verification.DependencyVerificationMode
 import org.gradle.api.tasks.testing.Test
 import org.gradle.api.tasks.testing.junit.JUnitOptions

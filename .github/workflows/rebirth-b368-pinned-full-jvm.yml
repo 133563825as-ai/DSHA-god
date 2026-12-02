@@ -97,7 +97,7 @@ jobs:
           [[ $(sha256sum "$p/robo_gcs_supply.py" | cut -d' ' -f1) = 2b9068de2f8ec7225c541e210d3a1649a4fb011d7d341b96d629f3701186dd78 ]]
           [[ $(sha256sum "$p/run_web_pty_scope.py" | cut -d' ' -f1) = 02fd339126bedccd3933821c3a97b8993346cf97d568d8e809a07b98739f4878 ]]
           [[ $(sha256sum "$p/web_pty_scope.py" | cut -d' ' -f1) = 1f7d948cc5a2a586b350845aba7028e789e0df21c339aea5a982eea81b2499d0 ]]
-          [[ $(sha256sum "$p/web_pty_scope.init.gradle" | cut -d' ' -f1) = 3146edcf8b0e0ad5639c891f043cd05e5ba59a82aa7afa761e84f9b27a6315d7 ]]
+          [[ $(sha256sum "$p/web_pty_scope.init.gradle" | cut -d' ' -f1) = c34d6f44d40725a3dd2bd18c03f8571442bd342f28e8c5732b000770183e2db4 ]]
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
