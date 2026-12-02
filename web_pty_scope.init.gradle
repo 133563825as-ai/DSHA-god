@@ -1,0 +1,45 @@
+import groovy.json.JsonSlurper
+import org.gradle.api.artifacts.verification.DependencyVerificationMode
+import org.gradle.api.tasks.testing.Test
+import org.gradle.api.tasks.testing.junit.JUnitOptions
+
+// Private exact-method diagnostic, never an unfiltered candidate gate.
+def stop = { boolean ok, String code -> if (!ok) throw new GradleException('WEB_PTY_SCOPE_REFUSED:' + code) }
+def names = new JsonSlurper().parseText(System.getenv('DSHA_WEB_PTY_METHODS') ?: '[]')
+stop(names instanceof List && names.size() == 6 && names.toSet().size() == 6, 'METHOD_COUNT')
+def s = gradle.startParameter
+stop(s.offline && !s.dryRun && !s.refreshDependencies && !s.configurationCacheRequested &&
+     !s.buildCacheEnabled && !s.parallelProjectExecutionEnabled && s.maxWorkerCount == 1 &&
+     s.rerunTasks && !s.continueOnFailure && s.excludedTaskNames.empty &&
+     s.dependencyVerificationMode == DependencyVerificationMode.STRICT &&
+     System.getenv('DSHA_UNIT_TEST_STATE') == null, 'START')
+def target = ':app:testStandardDebugUnitTest'
+stop(s.taskNames == ['verifyDshaBuildConventions', target] + names.collectMany { ['--tests', it] }, 'ARGV')
+gradle.taskGraph.whenReady { graph ->
+    def tasks = graph.allTasks
+    stop(tasks.any { it.path == ':verifyDshaBuildConventions' }, 'CONVENTIONS')
+    stop(!tasks.any { t ->
+        t.name ==~ /(?i)(assemble|publish|install|uninstall|clean|sign|validateSigning).*/ ||
+        t.name ==~ /(?i)(package|bundle)Standard(Debug|Release)(AndroidTest)?/ ||
+        t.name ==~ /(?i)(package|bundle).*AndroidTest.*/ ||
+        t.class.name.contains('PackageAndroidArtifact') || t.class.name.contains('PackageApplication')
+    }, 'ARTIFACT_TASK')
+    def allTests = tasks.findAll { it instanceof Test }
+    stop(allTests.size() == 1 && allTests[0].path == target, 'TEST_TASK')
+    def test = allTests[0]
+    test.doFirst {
+        def cfg = test.options
+        def report = test.project.layout.buildDirectory.dir('test-results/testStandardDebugUnitTest').get().asFile
+        stop(cfg instanceof JUnitOptions && cfg.includeCategories.empty && cfg.excludeCategories.empty &&
+             test.filter.commandLineIncludePatterns == names.toSet() && test.filter.includePatterns.empty &&
+             test.filter.excludePatterns.empty && test.includes.empty && test.excludes.empty &&
+             test.scanForTestClasses && test.filter.failOnNoMatchingTests && test.enabled && !test.ignoreFailures &&
+             test.maxParallelForks == 1 && test.maxHeapSize == '2048m' &&
+             test.systemProperties['dsha.sourceOnlyTests'] == 'false' && test.systemProperties['dsha.rust.required'] == 'true' &&
+             test.systemProperties['robolectric.offline'] == 'true' &&
+             test.systemProperties['robolectric.dependency.dir'] == System.getenv('DSHA_ROBOLECTRIC_DEPENDENCY_DIR') &&
+             test.reports.junitXml.required.get() && test.reports.junitXml.outputLocation.get().asFile == report,
+             'EXECUTION')
+        println 'DSHA_WEB_PTY_SCOPE=EXACT_SIX'
+    }
+}
