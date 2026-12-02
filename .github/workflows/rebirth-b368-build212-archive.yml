@@ -1,18 +1,18 @@
 name: Rebirth b368 frozen Chromium host failure sites
 on:
   push:
-    branches: [validate/rebirth-next-web-ready-isolated-link]
+    branches: [validate/rebirth-next-web-ready-link-after-seal]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-next-web-ready-isolated-link' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-next-web-ready-link-after-seal' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Run the original Web ready assertions with an isolated link
+      - name: Run the original Web ready assertions after fixture sealing
         shell: bash
         run: |
           set -euo pipefail
@@ -173,12 +173,8 @@ jobs:
           sudo -n /usr/bin/unshare -nm --propagation private /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
             p=$1; nodebin=$2; uid=$3; gid=$4
             /usr/sbin/ip link set lo up
-            /usr/sbin/ip link add dsha-dummy type dummy
-            /usr/sbin/ip address add 192.0.2.2/32 dev dsha-dummy
-            /usr/sbin/ip link set dsha-dummy up
-            test "$(/usr/sbin/ip -o link | wc -l)" = 2
+            test "$(/usr/sbin/ip -o link | wc -l)" = 1
             test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
-            printf "B368_BROWSER_RAW_NETWORK=ISOLATED_DUMMY\n"
             as_runner() {
               /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
                 PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
@@ -214,6 +210,12 @@ jobs:
             mount -o remount,bind,ro,nosuid,nodev "$src"
             test "$src" -ef "$diag"
             printf "B368_WEB_READY_DIAGNOSTIC_COPY=CHECKPOINTS_AND_MODULE_SHAPE\n"
+            /usr/sbin/ip link add dsha-dummy type dummy
+            /usr/sbin/ip address add 192.0.2.2/32 dev dsha-dummy
+            /usr/sbin/ip link set dsha-dummy up
+            test "$(/usr/sbin/ip -o link | wc -l)" = 2
+            test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
+            printf "B368_BROWSER_RAW_NETWORK=ISOLATED_DUMMY\n"
             rc=0
             as_runner /usr/bin/python3 -sB tools/run-host-tests.py --stage runtime \
               --node "$nodebin/node" --raw "$raw" --playwright "$p/npm/node_modules/playwright" \
@@ -223,6 +225,9 @@ jobs:
             read -r original _ < <(sha256sum -- "$src")
             test "$original" = "$pin"
             if test "$src" -ef "$diag"; then exit 1; fi
+            /usr/sbin/ip link delete dsha-dummy
+            test "$(/usr/sbin/ip -o link | wc -l)" = 1
+            test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
             test -z "$(as_runner /usr/bin/git -C "$p/receiver" status --porcelain=v1 --untracked-files=all)"
             printf "B368_WEB_READY_ORIGINAL_RESEALED=PASS\n"
             printf "B368_BROWSER_RAW_RUNNER_EXIT=%d\n" "$rc"
