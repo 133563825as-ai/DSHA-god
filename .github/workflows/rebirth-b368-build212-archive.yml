@@ -1,140 +1,45 @@
-name: Rebirth b368 frozen Chromium host failure sites
+name: Rebirth Chromium loopback topology control
 on:
   push:
-    branches: [validate/rebirth-next-web-connection-loop]
+    branches: [validate/rebirth-next-web-network-control]
 permissions: {}
 concurrency:
   group: b368-classpath-supply-once
   cancel-in-progress: false
 jobs:
   restore:
-    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-next-web-connection-loop' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
+    if: github.repository == '133563825as-ai/DSHA-god' && github.ref == 'refs/heads/validate/rebirth-next-web-network-control' && github.event_name == 'push' && github.event.after == github.sha && github.run_attempt == '1' && github.event.created == true && github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 12
     steps:
-      - name: Observe the browser network wait and first connection source
+      - name: Compare Chromium online state in two disconnected topologies
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          set +x
-          p=$(mktemp -d "$RUNNER_TEMP/b368-restore-XXXXXXXX")
-          c=382f42032b1ef4e3aacc996b4ecf8c844158643b
-          t=887ce301ebe075dd25f6c99a8928ef4ae3dae57e
-          hash=2c8dc3fa494a5faf6f65cafa966b47d234a3331c30396198005cedfccca82cad
-          url=https://github.com/SunsetRNE/DSHA-Sunset-mod/releases/download/fixed-inputs-20261113/dsha-a-su-fixed-inputs-20261113-build364.zip
-          stage=SOURCE
+          p=$(mktemp -d "$RUNNER_TEMP/dsha-net-control-XXXXXXXX")
           out="$p/private.log"
-          trap 'rc=$?; if (( rc != 0 )); then printf "B368_RESTORE_FAILED_STAGE=%s\nB368_RESTORE_EXIT=%s\n" "$stage" "$rc"; fi' EXIT
-          [[ $(df -PB1 "$p" | awk 'NR==2 {print $4}') -gt $((30*1024*1024*1024)) ]]
-          env -i PATH=/usr/bin:/bin HOME="$p" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 \
-            bash -euc '
-              git init -q --template= "$1/src"
-              git -C "$1/src" -c core.hooksPath=/dev/null fetch --quiet --no-tags --depth 1 https://github.com/133563825as-ai/DSHA-god.git "$2"
-              git -C "$1/src" -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
-              test "$(git -C "$1/src" rev-parse HEAD)" = "$2"
-              test "$(git -C "$1/src" rev-parse HEAD^{tree})" = "$3"
-              test -z "$(git -C "$1/src" status --porcelain=v1 --untracked-files=all)"
-              test -z "$(git -C "$1/src" remote)"
-            ' verify "$p" "$c" "$t" >"$out" 2>&1
-          printf 'B368_X64_SOURCE_COMMIT=%s\nB368_X64_SOURCE_TREE=%s\n' "$c" "$t"
-          stage=DOWNLOAD
-          env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --location \
-            --proto '=https' --proto-redir '=https' --max-redirs 4 --max-filesize 716787167 --max-time 360 \
-            --output "$p/fixed.zip" "$url" >>"$out" 2>&1
-          stage=PIN
-          [[ $(stat -c %s "$p/fixed.zip") = 716787167 ]]
-          [[ $(sha256sum "$p/fixed.zip" | cut -d' ' -f1) = "$hash" ]]
-          stage=SET
-          env -i PATH=/usr/bin:/bin HOME="$p" python3 -IB - "$p/fixed.zip" "$p/src" "$hash" "$url" >>"$out" 2>&1 <<'PY'
-          import json, pathlib, sys, zipfile
-          archive, source, pin, url = sys.argv[1:]
-          lock = json.loads((pathlib.Path(source) / 'ci/sunset-inputs.lock.json').read_bytes())
-          assert (lock['url'], lock['sha256'], lock['bytes'], lock['format']) == (url, pin, 716787167, 'bundle')
-          with zipfile.ZipFile(archive) as z:
-              names = z.namelist()
-              assert len(names) == len(set(names)) == 12
-              assert not any(name.lower().endswith(('.apk', '.aab', '.apks')) for name in names)
-          PY
-          stage=ORIGINAL_RESTORE
-          cd "$p/src"
-          env -i PATH=/usr/bin:/bin HOME="$p" LC_ALL=C.UTF-8 /usr/bin/python3 -sB tools/ci-assets.py \
-            --archive "$p/fixed.zip" --sha256 "$hash" >>"$out" 2>&1
-          grep -Fxq 'PASS locked CI asset inputs; source builders must verify their own recipe metadata' "$out"
-          stage=WORKER
-          env -i PATH=/usr/bin:/bin HOME="$p" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 bash -euc '
-            git init -q --template= "$1/worker"
-            git -C "$1/worker" fetch --quiet --no-tags --depth 1 https://github.com/133563825as-ai/DSHA-god.git "$2"
-            test "$(git -C "$1/worker" rev-parse FETCH_HEAD)" = "$2"
-            git -C "$1/worker" show FETCH_HEAD:online_b368_inputs.py > "$1/online_b368_inputs.py"
-            git -C "$1/worker" show FETCH_HEAD:seed.cjs > "$1/seed.cjs"
-              for f in browser_raw_readback.py online_b368_jvm_x64_fixture.py browser_host_state.py web_ready_checkpoint.py web_ready_module_shapes.py web_ready_shell.py web_ready_session_sync.py; do git -C "$1/worker" show "FETCH_HEAD:$f" > "$1/$f"; done
-             git -C "$1/worker" show FETCH_HEAD:baseline-runtime-descriptor.json > "$1/baseline-runtime-descriptor.json"
-          ' worker "$p" "$GITHUB_SHA" >>"$out" 2>&1
-          [[ $(sha256sum "$p/seed.cjs" | cut -d' ' -f1) = c1de8dcc8c727c71539793c9ce94bf735aa7c68bd6560af42f6f8c5fffed0c95 ]]
-          [[ $(sha256sum "$p/baseline-runtime-descriptor.json" | cut -d' ' -f1) = 4a9e5b69bc5c3a0bc895d7b3f9b48f144498d1ad36bea2d19540dae88c1fb3a3 ]]
-          [[ $(sha256sum "$p/online_b368_inputs.py" | cut -d' ' -f1) = 4cf14ffd0d773246b8f6f96d280477606610828ede9a6c893ee95f931420d98f ]]
-          [[ $(sha256sum "$p/online_b368_jvm_x64_fixture.py" | cut -d' ' -f1) = 3bebc5c8ece6a1143fb775bfdb915d8a8b1dcb77f545bab250612e4112ce9f70 ]]
-          [[ $(sha256sum "$p/browser_raw_readback.py" | cut -d' ' -f1) = 76bd127a577e73c784422b75f5c0c96c9502f882457fe4e175609183ee2f9175 ]]
-          [[ $(sha256sum "$p/browser_host_state.py" | cut -d' ' -f1) = 464cb566b15e38d8cf745e2502f399d445b9d4cce61e15bf37db99fd29d74e58 ]]
-          [[ $(sha256sum "$p/web_ready_checkpoint.py" | cut -d' ' -f1) = adf8fae707cb7def92b55928a43d6c35954274a3a58fb23c368fc2c302bc6361 ]]
-          [[ $(sha256sum "$p/web_ready_module_shapes.py" | cut -d' ' -f1) = 7f3ccf2fe16addd24ae20136f5f0467605c37901cc23a877c90f0a9fa456569d ]]
-          [[ $(sha256sum "$p/web_ready_shell.py" | cut -d' ' -f1) = baf6f9e536965cf651211375e996db55e592efa1422fca72d1db67c00523e8a4 ]]
-          [[ $(sha256sum "$p/web_ready_session_sync.py" | cut -d' ' -f1) = 114c94be3f50031a8a42352994f6dee9ea9f76daee4fa08d18e03fb0754a774b ]]
+          stage=SOURCE
+          trap 'rc=$?; if (( rc != 0 )); then printf "DSHA_NET_CONTROL_FAILED=%s:%d\n" "$stage" "$rc"; fi' EXIT
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0
+          git init -q --template= "$p/objects" >"$out" 2>&1
+          repo=https://github.com/133563825as-ai/DSHA-god.git
+          git -C "$p/objects" -c core.hooksPath=/dev/null fetch --quiet --no-tags --depth 1 "$repo" "$GITHUB_SHA" >>"$out" 2>&1
+          [[ $(git -C "$p/objects" rev-parse FETCH_HEAD) = "$GITHUB_SHA" ]]
+          git -C "$p/objects" show FETCH_HEAD:browser_network_control.cjs >"$p/probe.cjs"
+          [[ $(sha256sum "$p/probe.cjs" | cut -d' ' -f1) = 6e5f4635937711ac9cb563dcd29376a1c8993dee4621135be208862a2f854ac8 ]]
+          c=382f42032b1ef4e3aacc996b4ecf8c844158643b
+          git -C "$p/objects" -c core.hooksPath=/dev/null fetch --quiet --no-tags --depth 1 "$repo" "$c" >>"$out" 2>&1
+          [[ $(git -C "$p/objects" rev-parse FETCH_HEAD FETCH_HEAD^{tree}) = "$c"$'\n'887ce301ebe075dd25f6c99a8928ef4ae3dae57e ]]
+          mkdir "$p/npm" "$p/browsers" "$p/home" "$p/tmp"
+          for f in package.json package-lock.json; do git -C "$p/objects" show "$c:tools/ci-browser/$f" >"$p/npm/$f"; done
           stage=NODE
           env -i PATH=/usr/bin:/bin HOME="$p" curl --disable --silent --show-error --fail --proto '=https' --max-filesize 50000000 \
             --max-time 140 --output "$p/node.tar.xz" https://nodejs.org/dist/v24.19.0/node-v24.19.0-linux-x64.tar.xz >>"$out" 2>&1
           [[ $(sha256sum "$p/node.tar.xz" | cut -d' ' -f1) = 14b342e71204f811bde6153be8e04b62aef63c236fef92b55f9c83154b409647 ]]
           tar -xJf "$p/node.tar.xz" -C "$p" >>"$out" 2>&1
-          stage=NPM_SUPPLY
-          npm_rc=0
-          env -i PATH=/usr/bin:/bin HOME="$p" /usr/bin/python3 -IB "$p/online_b368_inputs.py" acquire "$p" >>"$out" 2>&1 || npm_rc=$?
-          if [[ -f "$p/npm-status" ]]; then
-            grep -Ex 'B368_NPM_(OK|HTTP_(302|403|404|429|500|502|503|504|OTHER)|TRANSPORT|TIMEOUT|RESPONSE_OR_SRI|LOCAL_OR_FORMAT)=[0-9]{1,3}' "$p/npm-status"
-          fi
-          (( npm_rc == 0 )) || exit "$npm_rc"
-          stage=ISOLATION
-          mkdir "$p/home" "$p/tmp"
-          : > "$p/home/user.npmrc"; : > "$p/home/global.npmrc"
-          uid=$(id -u); gid=$(id -g)
-          test "$uid" -ne 0
-          sudo -n /usr/bin/unshare -n /bin/sh -ec '
-            /usr/sbin/ip link set lo up
-            test "$(/usr/sbin/ip -o link | wc -l)" = 1
-            test -z "$(/usr/sbin/ip route show)"
-            test -z "$(/usr/sbin/ip -6 route show default)"
-            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs /usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/true
-          ' check "$uid" "$gid" >>"$out" 2>&1
-          stage=OFFLINE_REBUILD_HANDOFF
-          sudo -n /usr/bin/unshare -n /bin/sh -ec '
-            /usr/sbin/ip link set lo up
-            test "$(/usr/sbin/ip -o link | wc -l)" = 1
-            test -z "$(/usr/sbin/ip route show)"
-            test -z "$(/usr/sbin/ip -6 route show default)"
-            p=$3
-            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs /usr/bin/env -i \
-              PATH="$p/node-v24.19.0-linux-x64/bin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-              GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_ALLOW_PROTOCOL=file \
-              PYTHONDONTWRITEBYTECODE=1 npm_config_userconfig="$p/home/user.npmrc" npm_config_globalconfig="$p/home/global.npmrc" \
-              npm_config_offline=true npm_config_update_notifier=false npm_config_ignore_scripts=true \
-              /usr/bin/python3 -IB "$p/online_b368_inputs.py" offline "$p"
-          ' offline "$uid" "$gid" "$p" >"$p/handoff.summary" 2>>"$out"
-          grep -Fx "B368_FACADE_HANDOFF_TAR=3a34fcc0d6532cb338cd85a1c4b683aec865d15be17ef57aaee2e28938fa47d1" "$p/handoff.summary"
-          grep -Fx "B368_FACADE_HANDOFF_MANIFEST=47dbb82b3e5c11d4bc8b1a9516225d2413bc08c410096bf396cb74b26ba397a0" "$p/handoff.summary"
-          grep -Fx "B368_FACADE_HANDOFF_DESCRIPTOR=d81d53a901eb819691ac729411b2f7f7bd8763a352b4d6caee0225defeacf6ea" "$p/handoff.summary"
-          printf 'B368_CURRENT_HANDOFF=14\n'
-          stage=X64_PUBLIC_SUPPLY
-          mkdir "$p/x64"
-          rc=0
-          env -i PATH=/usr/bin:/bin HOME="$p/home" /usr/bin/python3 -IB "$p/online_b368_inputs.py" acquire-x64 "$p" >>"$out" 2>&1 || rc=$?
-          if [[ -f "$p/x64/npm-status" ]]; then
-            grep -Ex 'B368_NPM_(OK|HTTP_(302|403|404|429|500|502|503|504|OTHER)|TRANSPORT|TIMEOUT|RESPONSE_OR_SRI|LOCAL_OR_FORMAT)=[0-9]{1,3}' "$p/x64/npm-status" | sed 's/^B368_NPM_/B368_X64_NPM_/'
-          fi
-          ((rc == 0)) || exit "$rc"
           nodebin="$p/node-v24.19.0-linux-x64/bin"
-          mkdir "$p/npm" "$p/browsers"
           stage=PLAYWRIGHT
-          cp -- "$p/receiver/tools/ci-browser/package.json" "$p/receiver/tools/ci-browser/package-lock.json" "$p/npm/"
           [[ $(sha256sum "$p/npm/package.json" | cut -d' ' -f1) == d3ffea863eca55fe064f4791be840f7990491f75328fc5ea8d2c010c2f2d9976 ]]
           [[ $(sha256sum "$p/npm/package-lock.json" | cut -d' ' -f1) == 95f099e845267e98054d8895fcb3bf46eb4c022893b8e8531106a64cca6d35bc ]]
           cd "$p/npm"
@@ -158,76 +63,29 @@ jobs:
           PY
           printf 'B368_CHROMIUM_TOOL=1.64.1:1248:156.0.8078.4:%s\n' "$(sha256sum "$shell" | cut -d' ' -f1)"
           [[ $(sha256sum "$shell" | cut -d' ' -f1) = 4fa61f0ba0b4f89b7bec242c32ca16d3bccf69dbfef0651924a9ba8fede5f9d6 ]]
-          stage=REACT_PUBLIC_SUPPLY
-          [[ $(sha256sum "$p/receiver/tools/browser-react-reference.lock.json" | cut -d' ' -f1) = aa8b39179e65a8c8f703d79526a39060b5cd0291cad27f8a65f9caa28c34c03c ]]
-          [[ $(sha256sum "$p/receiver/tools/prepare-browser-react-reference.py" | cut -d' ' -f1) = 64f0728a50770ab6456f7117195e8768cecdb381f21c958d3321bf95943e9a5f ]]
-          mkdir "$p/react-in"
-          for name in react react-dom; do
-            code=$(env -i PATH=/usr/bin:/bin HOME="$p/home" curl --disable --silent --show-error --proto '=https' --max-time 45 --max-filesize 10485760 --output "$p/react-in/$name-18.3.1.tgz" --write-out '%{http_code}' -- "https://registry.npmjs.org/$name/-/$name-18.3.1.tgz" 2>>"$out")
-            if [[ "$code" != 200 ]]; then
-              [[ "$code" =~ ^[1-5][0-9][0-9]$ ]] && printf 'B368_REACT_HTTP=%s\n' "$code"
-              exit 1
-            fi
+          stage=ISOLATED_TOPOLOGIES
+          uid=$(id -u); gid=$(id -g); test "$uid" -ne 0
+          for mode in LO_ONLY LO_DUMMY; do
+            mkdir "$p/$mode"
+            sudo -n /usr/bin/unshare -n /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -euc '
+              p=$1; uid=$2; gid=$3; mode=$4; node=$5; shell=$6
+              /usr/sbin/ip link set lo up
+              case "$mode" in
+                LO_ONLY) test "$(/usr/sbin/ip -o link | wc -l)" = 1;;
+                LO_DUMMY)
+                  /usr/sbin/ip link add dsha-dummy type dummy
+                  /usr/sbin/ip address add 192.0.2.2/32 dev dsha-dummy
+                  /usr/sbin/ip link set dsha-dummy up
+                  test "$(/usr/sbin/ip -o link | wc -l)" = 2;;
+                *) exit 1;;
+              esac
+              test -z "$(/usr/sbin/ip route show default)" && test -z "$(/usr/sbin/ip -6 route show default)"
+              exec /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
+                PATH=/usr/bin:/bin HOME="$p/$mode" TMPDIR="$p/$mode" LC_ALL=C.UTF-8 \
+                /usr/bin/timeout --kill-after=5 35 "$node" "$p/probe.cjs" "$p/npm/node_modules/playwright" "$mode" "$shell"
+            ' isolated "$p" "$uid" "$gid" "$mode" "$nodebin/node" "$shell" >"$p/$mode.result" 2>>"$out"
+            [[ $(wc -l <"$p/$mode.result") = 1 ]]
+            grep -Ex "DSHA_NET_CONTROL=$mode:LOOPBACK_HTTP_200:(ONLINE|OFFLINE|UNKNOWN)" "$p/$mode.result"
           done
-          stage=BROWSER_RAW_OFFLINE
-          sudo -n /usr/bin/unshare -nm --propagation private /usr/bin/env -i PATH=/usr/bin:/bin /bin/bash -ec '
-            p=$1; nodebin=$2; uid=$3; gid=$4
-            /usr/sbin/ip link set lo up
-            test "$(/usr/sbin/ip -o link | wc -l)" = 1
-            test -z "$(/usr/sbin/ip route show)" && test -z "$(/usr/sbin/ip -6 route show default)"
-            printf "B368_BROWSER_RAW_NETWORK=LOOPBACK_ONLY\n"
-            as_runner() {
-              /usr/bin/setpriv --reuid="$uid" --regid="$gid" --clear-groups --no-new-privs /usr/bin/env -i \
-                PATH="$nodebin:/usr/bin:/bin" HOME="$p/home" TMPDIR="$p/tmp" LC_ALL=C.UTF-8 \
-                GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 \
-                npm_config_userconfig="$p/home/user.npmrc" npm_config_globalconfig="$p/home/global.npmrc" \
-                npm_config_offline=true npm_config_update_notifier=false npm_config_ignore_scripts=true "$@"
-            }
-            as_runner /usr/bin/python3 -sB "$p/online_b368_jvm_x64_fixture.py" "$p"
-            store="$p/receiver/app/build/test-runtimes"
-            test "$(realpath -e "$store")" = "$store"
-            mount --bind "$store" "$store"
-            mount -o remount,bind,ro,nosuid,nodev "$store"
-            raw=$(/usr/bin/jq -er .raw "$store/current.json")
-            test "$(realpath -e "$raw")" = "$raw"
-            case "$raw" in "$store/"*) ;; *) exit 1;; esac
-            cd "$p/receiver"
-            react="$p/receiver/app/build/browser-react-reference"
-            test ! -e "$react"
-            as_runner /usr/bin/mkdir -- "$react"
-            as_runner /usr/bin/cp -- "$p/react-in/react-18.3.1.tgz" "$p/react-in/react-dom-18.3.1.tgz" "$react/"
-            as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py >>"$p/react.log" 2>&1
-            mount --bind "$react" "$react"
-            mount -o remount,bind,ro,nosuid,nodev "$react"
-            as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
-            printf "B368_REACT_REFERENCE=18.3.1:2:OFFLINE_VERIFIED\n"
-            src="$p/receiver/tools/test-web-ready-host.mjs"
-            diag="$p/test-web-ready-observer.mjs"
-            pin=21f11615f38f9b9a4dedb3c9337050babd827eb6c8ffe5b16fec1b14eee0df1b
-            test "$(realpath -e "$src")" = "$src"
-            as_runner /usr/bin/python3 -sB "$p/web_ready_checkpoint.py" "$src" "$diag" >"$p/diagnostic-copy.sha"
-            as_runner "$nodebin/node" --check "$diag"
-            mount --bind "$diag" "$src"
-            mount -o remount,bind,ro,nosuid,nodev "$src"
-            test "$src" -ef "$diag"
-            printf "B368_WEB_READY_DIAGNOSTIC_COPY=CHECKPOINTS_AND_MODULE_SHAPE\n"
-            rc=0
-            as_runner /usr/bin/python3 -sB tools/run-host-tests.py --stage runtime \
-              --node "$nodebin/node" --raw "$raw" --playwright "$p/npm/node_modules/playwright" \
-              --browsers-path "$p/browsers" --browser-engine chromium --output "$p/browser-report" \
-              --only test-web-ready-host.mjs >"$p/browser-runner.log" 2>&1 || rc=$?
-            umount -- "$src"
-            read -r original _ < <(sha256sum -- "$src")
-            test "$original" = "$pin"
-            if test "$src" -ef "$diag"; then exit 1; fi
-            test -z "$(as_runner /usr/bin/git -C "$p/receiver" status --porcelain=v1 --untracked-files=all)"
-            printf "B368_WEB_READY_ORIGINAL_RESEALED=PASS\n"
-            printf "B368_BROWSER_RAW_RUNNER_EXIT=%d\n" "$rc"
-            as_runner /usr/bin/python3 -sB "$p/browser_raw_readback.py" "$p/browser-report" "$raw" "$rc"
-            as_runner /usr/bin/python3 -IB tools/prepare-browser-react-reference.py --check >>"$p/react.log" 2>&1
-            printf "B368_REACT_RESEAL=PASS\n"
-            exit "$rc"
-          ' isolated "$p" "$nodebin" "$uid" "$gid" 2>>"$out"
-          stage=RESEAL
-          [[ -z $(git -C "$p/receiver" status --porcelain=v1 --untracked-files=all) ]]
-          printf 'B368_WEB_READY_DIAGNOSTIC_ONLY=true\nB368_FORMAL_ADMISSION=false\n'
+          [[ $(sha256sum "$p/probe.cjs" | cut -d' ' -f1) = 6e5f4635937711ac9cb563dcd29376a1c8993dee4621135be208862a2f854ac8 ]]
+          printf 'DSHA_NET_CONTROL_ISOLATION=NO_EXTERNAL_ROUTE\n'
