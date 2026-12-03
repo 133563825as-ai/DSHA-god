@@ -51,6 +51,115 @@ public final class ExternalTargetConfirmationTest {
     return new ExternalDeviceHost(app, requestLive::get);
   }
 
+  /** 模拟 commit 已更新进程缓存、但仍在等待磁盘返回；不执行 Root 或外设命令。 */
+  private Context blockedWrite(
+      java.util.concurrent.CountDownLatch entered, java.util.concurrent.CountDownLatch release) {
+    return new ContextWrapper(app) {
+      @Override
+      public Context getApplicationContext() {
+        return this;
+      }
+
+      @Override
+      public SharedPreferences getSharedPreferences(String name, int mode) {
+        return (SharedPreferences)
+            Proxy.newProxyInstance(
+                SharedPreferences.class.getClassLoader(),
+                new Class<?>[] {SharedPreferences.class},
+                (self, method, args) -> {
+                  if (!method.getName().equals("edit")) return method.invoke(prefs, args);
+                  SharedPreferences.Editor editor = prefs.edit();
+                  return Proxy.newProxyInstance(
+                      SharedPreferences.Editor.class.getClassLoader(),
+                      new Class<?>[] {SharedPreferences.Editor.class},
+                      (editing, operation, values) -> {
+                        if (operation.getName().equals("commit")) {
+                          editor.apply();
+                          entered.countDown();
+                          if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                            throw new IllegalStateException("TEST_SAVE_NOT_RELEASED");
+                          return true;
+                        }
+                        Object result = operation.invoke(editor, values);
+                        return result == editor ? editing : result;
+                      });
+                });
+      }
+    };
+  }
+
+  @Test
+  public void pendingTargetSaveCannotHoldRootRevocationBehindItsDiskWait() throws Exception {
+    var config = new com.deepseekharness.app.core.ConfigStore(app);
+    config.setRootShellAllowed(true);
+    var host = capture();
+    var entered = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var slow = new ExternalDeviceHost(blockedWrite(entered, release));
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(3);
+    try {
+      var saving = pool.submit(() -> slow.setEnabled(true));
+      assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+      var permit = config.captureRootRequest();
+      var checking = new java.util.concurrent.CountDownLatch(1);
+      var dispatch = pool.submit(() -> config.writeRootRequest(
+          new ByteArrayOutputStream(), new byte[] {1}, permit, () -> {},
+          () -> { checking.countDown(); return current(host); }));
+      assertTrue(checking.await(5, java.util.concurrent.TimeUnit.SECONDS));
+      var revoke = pool.submit(() -> config.setRootShellAllowed(false));
+      revoke.get(2, java.util.concurrent.TimeUnit.SECONDS);
+      assertFalse(dispatch.get(2, java.util.concurrent.TimeUnit.SECONDS));
+      release.countDown();
+      assertTrue(saving.get(5, java.util.concurrent.TimeUnit.SECONDS));
+    } finally {
+      release.countDown();
+      pool.shutdown();
+      assertTrue(pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS));
+      config.setRootShellAllowed(false);
+    }
+  }
+
+  @Test
+  public void requestCapturedDuringTargetSaveCannotBecomeLiveAfterSuccess() throws Exception {
+    var entered = new java.util.concurrent.CountDownLatch(1);
+    var release = new java.util.concurrent.CountDownLatch(1);
+    var slow = new ExternalDeviceHost(blockedWrite(entered, release));
+    var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+    try {
+      var saving = pool.submit(() -> slow.setEnabled(true));
+      assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
+      var during = pool.submit(this::capture).get(2, java.util.concurrent.TimeUnit.SECONDS);
+      assertFalse(current(during));
+      release.countDown();
+      assertTrue(saving.get(5, java.util.concurrent.TimeUnit.SECONDS));
+      assertFalse(current(during));
+      assertTrue(current(capture()));
+    } finally {
+      release.countDown();
+      pool.shutdown();
+      assertTrue(pool.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS));
+    }
+  }
+
+  @Test
+  public void targetChangeInvalidatesAlreadyStagedRootPermit() throws Exception {
+    var config = new com.deepseekharness.app.core.ConfigStore(app);
+    config.setRootShellAllowed(true);
+    try {
+      var permit = config.captureRootRequest();
+      var sink = new ByteArrayOutputStream();
+      assertFalse(config.writeRootRequest(
+          sink, new byte[] {1}, permit,
+          () -> assertTrue(settings.setEnabled(false)), () -> true));
+      assertEquals(5, sink.size()); // 仅暂存帧，没有确认字节。
+      assertThrows(java.io.EOFException.class,
+          () -> com.deepseekharness.app.util.RootRequestWire.readCommitted(
+              new java.io.ByteArrayInputStream(sink.toByteArray())));
+    } finally {
+      config.setRootShellAllowed(false);
+    }
+  }
+
   private boolean current(ExternalDeviceHost host) {
     try {
       Method method = ExternalDeviceHost.class.getDeclaredMethod("dispatchCurrent");
