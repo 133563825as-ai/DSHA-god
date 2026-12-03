@@ -55,7 +55,9 @@
 
 RED：`d64200a54d398694176e095e8244ab3766ba20cb` / [47069921570](https://github.com/133563825as-ai/DSHA-god/actions/runs/47069921570)，外设测试 10 项、3 failures、0 errors/skips。两项精确超时于保存等待阻塞撤权/新请求捕获，一项证明目标变更未拒绝已经暂存的 Root 许可；其余 7 项通过。这些有意超时用于复现同步阻塞，不是环境下载或 helper 启动失败。
 
-GREEN：[47070848435](https://github.com/133563825as-ai/DSHA-god/actions/runs/47070848435)，job `144129824149` XML：外设 10、ConfigStore 15、RootShell 10，共 35 项，失败/错误/跳过均为 0。该运行亦产出官方规范化工件，仅两个 Java 文件有排版变化，runtime descriptor 字节未变；选择性 launcher 输入不覆盖 ExternalDeviceHost，仍需以 commit 和后续 APK 整体摘要绑定源码。最新完整 Source 与独立审查结果另行补记。
+GREEN：[47070848435](https://github.com/133563825as-ai/DSHA-god/actions/runs/47070848435)，job `144129824149` XML：外设 10、ConfigStore 15、RootShell 10，共 35 项，失败/错误/跳过均为 0。该运行亦产出官方规范化工件，仅两个 Java 文件有排版变化，runtime descriptor 字节未变；选择性 launcher 输入不覆盖 ExternalDeviceHost，仍需以 commit 和后续 APK 整体摘要绑定源码。
+
+规范化后的源码与文档提交 `5a5030a9b4d4f9cbb68ab3787b5350f7b9da39e4`：[Source 47120998194](https://github.com/133563825as-ai/DSHA-god/actions/runs/47120998194) 五任务成功，源码模式单测 job `144305599816` 共 4550 项，失败/错误/跳过均为 0；host job `144305599814` 的逐入口回执为 101 个唯一入口全部 PASS；完整 Java 格式、固定输入和契约检查成功。[文档 47120997981](https://github.com/133563825as-ai/DSHA-god/actions/runs/47120997981) 成功。专职 AI 已逐行审查 `2e6a4d5..5a5030a` 全部增量和相关调用链，APPROVE，无未处理 P0/P1/P2；不是维护者批准。本段后续补记仅改文档，不改变上述源码身份。
 
 此为源码/Robolectric 回归，不连接 Root，不执行外设命令，不证明真实磁盘、手机或全管理器兼容性。实施计划见 [F01-A](superpowers/plans/2026-12-03-root-external-save-handover.md)。
 
