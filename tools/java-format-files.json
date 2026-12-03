@@ -1009,6 +1009,7 @@
     "app/src/test/java/com/deepseekharness/app/ExternalDeviceImportRootTest.java",
     "app/src/test/java/com/deepseekharness/app/ExternalTargetConfirmationTest.java",
     "app/src/test/java/com/deepseekharness/app/HttpShellServiceRootPlanTest.java",
+    "app/src/test/java/com/deepseekharness/app/HttpShellServiceRootScopeTest.java",
     "app/src/test/java/com/deepseekharness/app/LanAuthTest.java",
     "app/src/test/java/com/deepseekharness/app/LanListenerFailureTest.java",
     "app/src/test/java/com/deepseekharness/app/LanLoginThrottleTest.java",
