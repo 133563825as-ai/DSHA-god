@@ -133,6 +133,7 @@ jobs:
             app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java
             app/src/main/java/com/deepseekharness/app/RootShell.java
             app/src/main/java/com/deepseekharness/app/RootShellMain.java
+            app/src/main/java/com/deepseekharness/app/extdev/ExternalDeviceHost.java
             app/src/main/java/com/deepseekharness/app/HttpShellService.java
             app/src/main/java/com/deepseekharness/app/core/ConfigStore.java
             app/src/main/java/com/deepseekharness/app/core/DeviceGrants.java
@@ -142,6 +143,7 @@ jobs:
             app/src/main/java/com/deepseekharness/app/ui/DeviceChannelsFragment.java
             app/src/main/java/com/deepseekharness/app/ui/PermissionChannelCard.java
             app/src/test/java/com/deepseekharness/app/RootShellRequestGateTest.java
+            app/src/test/java/com/deepseekharness/app/ExternalTargetConfirmationTest.java
             app/src/test/java/com/deepseekharness/app/HttpShellServiceRootPlanTest.java
             app/src/test/java/com/deepseekharness/app/core/ConfigStoreRootRequestTest.java
             app/src/test/java/com/deepseekharness/app/core/DeviceGrantsTest.java

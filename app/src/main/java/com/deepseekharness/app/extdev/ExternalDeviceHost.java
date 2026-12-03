@@ -44,6 +44,8 @@ public final class ExternalDeviceHost {
   private static final java.util.concurrent.atomic.AtomicLong OBSERVE_SEQUENCE =
       new java.util.concurrent.atomic.AtomicLong();
   private static final Object IMPORT_LOCK = new Object();
+  // 仅串行外设保存；Root 最终检查不获取此锁，磁盘等待不得占用 TARGET_LOCK。
+  private static final Object TARGET_WRITE_LOCK = new Object();
   private static final Object TARGET_LOCK = new Object();
   private static Object targetRevision = new Object();
   private static boolean targetWriteUnconfirmed;
@@ -67,8 +69,9 @@ public final class ExternalDeviceHost {
     importRoot = new File(this.context.getFilesDir(), "external-device-import");
     this.requestCurrent = requestCurrent;
     synchronized (TARGET_LOCK) {
-      observedRevision = targetRevision;
-      observedEpoch = requestCurrent == null ? 0 : prefs.getLong(EPOCH, 0);
+      // 保存中捕获的请求永久失效，不能在成功返回后自动取得这次新授权。
+      observedRevision = targetWriteUnconfirmed ? null : targetRevision;
+      observedEpoch = requestCurrent == null || targetWriteUnconfirmed ? 0 : prefs.getLong(EPOCH, 0);
       observedTarget = requestCurrent == null ? null : binding();
     }
   }
@@ -110,10 +113,12 @@ public final class ExternalDeviceHost {
 
   public boolean setEnabled(boolean value) {
     boolean saved;
-    synchronized (TARGET_LOCK) {
-      var edit = prefs.edit().putBoolean(ENABLED, value);
-      if (targetWriteUnconfirmed) forgetBinding(edit);
-      saved = commitTargetChange(edit);
+    synchronized (TARGET_WRITE_LOCK) {
+      saved = commitTargetChange(unconfirmed -> {
+        var edit = prefs.edit().putBoolean(ENABLED, value);
+        if (unconfirmed) forgetBinding(edit);
+        return edit;
+      });
     }
     // 关闭能力即清空一次性导入中转区；原件仍在 Download，清理失败不影响开关结果。
     if (saved && !value) {
@@ -142,11 +147,13 @@ public final class ExternalDeviceHost {
   }
 
   public boolean forgetTarget() {
-    synchronized (TARGET_LOCK) {
-      var edit = prefs.edit();
-      if (targetWriteUnconfirmed) edit.putBoolean(ENABLED, false);
-      forgetBinding(edit);
-      return commitTargetChange(edit);
+    synchronized (TARGET_WRITE_LOCK) {
+      return commitTargetChange(unconfirmed -> {
+        var edit = prefs.edit();
+        if (unconfirmed) edit.putBoolean(ENABLED, false);
+        forgetBinding(edit);
+        return edit;
+      });
     }
   }
 
@@ -158,16 +165,30 @@ public final class ExternalDeviceHost {
         .putLong(EPOCH, old >= 0 && old < Long.MAX_VALUE ? old + 1 : Long.MAX_VALUE);
   }
 
-  /** commit can publish new process-local preferences before it reports a disk failure. */
-  private boolean commitTargetChange(SharedPreferences.Editor edit) {
-    targetRevision = new Object();
-    targetWriteUnconfirmed = true;
+  /**
+   * 调用方持有写锁。以 Root gate → 目标状态锁发布失效；编辑器准备和磁盘提交均在两锁之外。
+   * commit 可能先更新进程缓存再报告失败，因此只有明确成功才重新开放目标状态。
+   */
+  private boolean commitTargetChange(
+      java.util.function.Function<Boolean, SharedPreferences.Editor> prepare) {
+    boolean[] previousUnconfirmed = new boolean[1];
+    com.deepseekharness.app.core.ConfigStore.invalidateRootRequests(() -> {
+      synchronized (TARGET_LOCK) {
+        previousUnconfirmed[0] = targetWriteUnconfirmed;
+        targetRevision = new Object();
+        targetWriteUnconfirmed = true;
+      }
+    });
+    boolean saved = false;
     try {
-      boolean saved = edit.commit();
-      targetWriteUnconfirmed = !saved;
+      saved = prepare.apply(previousUnconfirmed[0]).commit();
       return saved;
     } catch (RuntimeException unavailable) {
       return false;
+    } finally {
+      synchronized (TARGET_LOCK) {
+        targetWriteUnconfirmed = !saved;
+      }
     }
   }
 
@@ -482,11 +503,13 @@ public final class ExternalDeviceHost {
 
   private boolean commitInspectedBinding(ExternalTargetBinding candidate) throws IOException {
     requireConfirmationScope();
-    synchronized (TARGET_LOCK) {
-      if (!targetCurrentLocked() || candidate.epoch != nextTargetEpoch())
-        throw new IOException("TARGET_CHANGED_BEFORE_BIND");
+    synchronized (TARGET_WRITE_LOCK) {
+      synchronized (TARGET_LOCK) {
+        if (!targetCurrentLocked() || candidate.epoch != nextTargetEpoch())
+          throw new IOException("TARGET_CHANGED_BEFORE_BIND");
+      }
       return commitTargetChange(
-          prefs
+          unconfirmed -> prefs
               .edit()
               .putString(SERIAL, candidate.serial)
               .putString(PRODUCT, candidate.product)
