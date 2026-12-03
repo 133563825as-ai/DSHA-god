@@ -102,9 +102,18 @@ public final class ExternalTargetConfirmationTest {
       assertTrue(entered.await(5, java.util.concurrent.TimeUnit.SECONDS));
       var permit = config.captureRootRequest();
       var checking = new java.util.concurrent.CountDownLatch(1);
-      var dispatch = pool.submit(() -> config.writeRootRequest(
-          new ByteArrayOutputStream(), new byte[] {1}, permit, () -> {},
-          () -> { checking.countDown(); return current(host); }));
+      var dispatch =
+          pool.submit(
+              () ->
+                  config.writeRootRequest(
+                      new ByteArrayOutputStream(),
+                      new byte[] {1},
+                      permit,
+                      () -> {},
+                      () -> {
+                        checking.countDown();
+                        return current(host);
+                      }));
       assertTrue(checking.await(5, java.util.concurrent.TimeUnit.SECONDS));
       var revoke = pool.submit(() -> config.setRootShellAllowed(false));
       revoke.get(2, java.util.concurrent.TimeUnit.SECONDS);
@@ -148,13 +157,19 @@ public final class ExternalTargetConfirmationTest {
     try {
       var permit = config.captureRootRequest();
       var sink = new ByteArrayOutputStream();
-      assertFalse(config.writeRootRequest(
-          sink, new byte[] {1}, permit,
-          () -> assertTrue(settings.setEnabled(false)), () -> true));
+      assertFalse(
+          config.writeRootRequest(
+              sink,
+              new byte[] {1},
+              permit,
+              () -> assertTrue(settings.setEnabled(false)),
+              () -> true));
       assertEquals(5, sink.size()); // 仅暂存帧，没有确认字节。
-      assertThrows(java.io.EOFException.class,
-          () -> com.deepseekharness.app.util.RootRequestWire.readCommitted(
-              new java.io.ByteArrayInputStream(sink.toByteArray())));
+      assertThrows(
+          java.io.EOFException.class,
+          () ->
+              com.deepseekharness.app.util.RootRequestWire.readCommitted(
+                  new java.io.ByteArrayInputStream(sink.toByteArray())));
     } finally {
       config.setRootShellAllowed(false);
     }

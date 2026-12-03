@@ -13,7 +13,7 @@
 
 - 普通、虚拟屏和三类外接原生入口在初始检查前捕获一次性 Root 许可；关闭再开启、档位更新与短信变更都会使旧许可失效。
 - helper 先按长度帧暂存请求，真实 UID0 检查后返回对应 nonce 的 STAGED；收到最终确认及 EOF 后才处理业务命令。
-- Root gate 将最后授权核验、确认和 EOF 与 Root/SMS 撤销串行；帧预写、回执等待、本轮 Root/SMS 自身的磁盘保存和 broker 通知在该门锁之外。外接 supplier 的 TARGET_LOCK 等待限制见下文。
+- Root gate 将最后授权核验、确认和 EOF 与 Root/SMS 撤销串行；帧预写、回执等待、Root/SMS 自身的磁盘保存和 broker 通知在该门锁之外。2026-12-03 的 F01-A 又将外设设置的编辑器准备与磁盘提交移出 Root/目标状态锁；偏好读取和其他 owner 限制见下文。
 - Root 设置的磁盘旧 true / Full 不自动恢复新进程权限；保存成功后才在当前进程授权。保存失败保持关闭，设置 UI 显示保存中 / 失败并回读有效状态。
 - 本进程短信保存中、保存失败或通知异常时短信不可用；短信变更保守失效全部尚未派发的旧 Root 许可，但新普通 Root 请求不受该短信持久保存阻塞。
 - typed 虚拟屏在最终提交前拒绝时为 NOT_SENT；确认或 EOF 异常可能已有副作用，保持 UNKNOWN，不自动重放。
@@ -49,10 +49,20 @@
 
 负控不返回修改后的 Java 或 APK，不用于设备安装。历史 f1cda4b 的工具没有强制 CI 环境守卫。2026-12-02 的 2e1c09d 增加 hosted Linux 环境、临时目录、正常工作区排除、源码软硬链接与提交/摘要证明检查；工作流先建立独立临时副本，后续变异、测试及日志回收都使用该副本。环境和证明可被同 UID 代码伪造，这只是防误用护栏，不是恶意代码沙箱。以上不包含 APK 构建、签名或当前真机验收。
 
+## F01-A：外设保存与 Root 许可交接（2026-12-03）
+
+生产改动 `4bf237f48ddc73914934a77082fe4fb844ba6a06`：开关、解绑、确认绑定均由专用写锁串行，按 Root gate → TARGET_LOCK 顺序先发布目标失效，再在两锁之外准备编辑器并保存。变更保守失效所有尚未提交的 Root 许可，包括其他 Root 业务；需要用户重新发起，不自动重放。失败保持外设关闭，保存中捕获的 scoped 请求不会在成功后复活。既有默认 host 仍可在设置成功后复用。
+
+RED：`d64200a54d398694176e095e8244ab3766ba20cb` / [47069921570](https://github.com/133563825as-ai/DSHA-god/actions/runs/47069921570)，外设测试 10 项、3 failures、0 errors/skips。两项精确超时于保存等待阻塞撤权/新请求捕获，一项证明目标变更未拒绝已经暂存的 Root 许可；其余 7 项通过。这些有意超时用于复现同步阻塞，不是环境下载或 helper 启动失败。
+
+GREEN：[47070848435](https://github.com/133563825as-ai/DSHA-god/actions/runs/47070848435)，job `144129824149` XML：外设 10、ConfigStore 15、RootShell 10，共 35 项，失败/错误/跳过均为 0。该运行亦产出官方规范化工件，仅两个 Java 文件有排版变化，runtime descriptor 字节未变；选择性 launcher 输入不覆盖 ExternalDeviceHost，仍需以 commit 和后续 APK 整体摘要绑定源码。最新完整 Source 与独立审查结果另行补记。
+
+此为源码/Robolectric 回归，不连接 Root，不执行外设命令，不证明真实磁盘、手机或全管理器兼容性。实施计划见 [F01-A](superpowers/plans/2026-12-03-root-external-save-handover.md)。
+
 ## 未关闭
 
 外接业务的 TARGET_LOCK、单请求取消和 bridge/Web 生命周期仍由不同 owner 控制，现有 BooleanSupplier 不构成统一提交协议，F01 仍开放。
-外接 supplier 在 Root gate 内仍会进入 TARGET_LOCK；外接目标的 commit 在该目标锁内执行，所以目标磁盘阻塞可能间接阻塞 Root gate 与全局撤权。不得将普通 Root/SMS 自身的锁外保存测试扩写到此外接场景。
+F01-A 已移出外设 commit 的磁盘等待；外接 supplier 在 Root gate 内仍会进入 TARGET_LOCK 并读取偏好，也会调用请求/bridge/Web 的检查。偏好初始化、读取等待及其他 owner 的最终提交窗口尚未关闭，不能承诺任意 supplier 都无阻塞或完整 F01 已完成。
 Root 新进程关闭与 Strict 已有本轮源码状态机；短信 smsUnavailable 是进程内状态，新进程仍读取磁盘 sms_read。短信保存失败后的跨进程 / 新会话恢复尚未关闭，不能概括为完整 D3 已完成。
 前一阶段 broker API 尚未接入该 Root gate，不宣称两者已经组成一个全局授权 owner。
 guest/ADB+su 跨进程派发、完整操作与审批绑定、真实 su 等待、全部 UID0 后代回收、D2 递归路径、Scene/MT 高风险操作接线、当前 APK 与真机矩阵均未因本轮源码测试完成。

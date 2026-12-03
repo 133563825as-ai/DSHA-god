@@ -71,7 +71,8 @@ public final class ExternalDeviceHost {
     synchronized (TARGET_LOCK) {
       // 保存中捕获的请求永久失效，不能在成功返回后自动取得这次新授权。
       observedRevision = targetWriteUnconfirmed ? null : targetRevision;
-      observedEpoch = requestCurrent == null || targetWriteUnconfirmed ? 0 : prefs.getLong(EPOCH, 0);
+      observedEpoch =
+          requestCurrent == null || targetWriteUnconfirmed ? 0 : prefs.getLong(EPOCH, 0);
       observedTarget = requestCurrent == null ? null : binding();
     }
   }
@@ -114,11 +115,13 @@ public final class ExternalDeviceHost {
   public boolean setEnabled(boolean value) {
     boolean saved;
     synchronized (TARGET_WRITE_LOCK) {
-      saved = commitTargetChange(unconfirmed -> {
-        var edit = prefs.edit().putBoolean(ENABLED, value);
-        if (unconfirmed) forgetBinding(edit);
-        return edit;
-      });
+      saved =
+          commitTargetChange(
+              unconfirmed -> {
+                var edit = prefs.edit().putBoolean(ENABLED, value);
+                if (unconfirmed) forgetBinding(edit);
+                return edit;
+              });
     }
     // 关闭能力即清空一次性导入中转区；原件仍在 Download，清理失败不影响开关结果。
     if (saved && !value) {
@@ -148,12 +151,13 @@ public final class ExternalDeviceHost {
 
   public boolean forgetTarget() {
     synchronized (TARGET_WRITE_LOCK) {
-      return commitTargetChange(unconfirmed -> {
-        var edit = prefs.edit();
-        if (unconfirmed) edit.putBoolean(ENABLED, false);
-        forgetBinding(edit);
-        return edit;
-      });
+      return commitTargetChange(
+          unconfirmed -> {
+            var edit = prefs.edit();
+            if (unconfirmed) edit.putBoolean(ENABLED, false);
+            forgetBinding(edit);
+            return edit;
+          });
     }
   }
 
@@ -172,13 +176,14 @@ public final class ExternalDeviceHost {
   private boolean commitTargetChange(
       java.util.function.Function<Boolean, SharedPreferences.Editor> prepare) {
     boolean[] previousUnconfirmed = new boolean[1];
-    com.deepseekharness.app.core.ConfigStore.invalidateRootRequests(() -> {
-      synchronized (TARGET_LOCK) {
-        previousUnconfirmed[0] = targetWriteUnconfirmed;
-        targetRevision = new Object();
-        targetWriteUnconfirmed = true;
-      }
-    });
+    com.deepseekharness.app.core.ConfigStore.invalidateRootRequests(
+        () -> {
+          synchronized (TARGET_LOCK) {
+            previousUnconfirmed[0] = targetWriteUnconfirmed;
+            targetRevision = new Object();
+            targetWriteUnconfirmed = true;
+          }
+        });
     boolean saved = false;
     try {
       saved = prepare.apply(previousUnconfirmed[0]).commit();
@@ -509,12 +514,13 @@ public final class ExternalDeviceHost {
           throw new IOException("TARGET_CHANGED_BEFORE_BIND");
       }
       return commitTargetChange(
-          unconfirmed -> prefs
-              .edit()
-              .putString(SERIAL, candidate.serial)
-              .putString(PRODUCT, candidate.product)
-              .putString(FINGERPRINT, candidate.fingerprint)
-              .putLong(EPOCH, candidate.epoch));
+          unconfirmed ->
+              prefs
+                  .edit()
+                  .putString(SERIAL, candidate.serial)
+                  .putString(PRODUCT, candidate.product)
+                  .putString(FINGERPRINT, candidate.fingerprint)
+                  .putLong(EPOCH, candidate.epoch));
     }
   }
 
