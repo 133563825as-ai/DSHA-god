@@ -129,6 +129,21 @@ jobs:
         run: python3 tools/ci-handoff.py unpack --dir "$RUNNER_TEMP/dsha-handoff"
       - name: Generate canonical source and descriptor
         run: |
+          # Maven 两次 HTTP429 后使用锁文件已有的官方发布资产；不改变任何锁定摘要。
+          python3 - <<'PY'
+          import hashlib, json, urllib.request
+          from pathlib import Path
+          lock = json.loads(Path('tools/java-format.lock.json').read_text())
+          jar = Path('app/build/java-format') / lock['artifact']
+          if not jar.exists():
+              with urllib.request.urlopen(lock['releaseArtifactUrl'], timeout=60) as response:
+                  data = response.read(lock['size'] + 1)
+              if (len(data) != lock['size'] or hashlib.sha256(data).hexdigest() != lock['sha256']
+                      or hashlib.sha1(data).hexdigest() != lock['publishedSha1']):
+                  raise SystemExit('FORMAT_RELEASE_DIGEST_MISMATCH')
+              jar.parent.mkdir(parents=True, exist_ok=True)
+              jar.write_bytes(data)
+          PY
           files=(
             app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java
             app/src/main/java/com/deepseekharness/app/RootShell.java
