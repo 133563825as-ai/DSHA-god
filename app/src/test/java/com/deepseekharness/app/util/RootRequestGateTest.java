@@ -56,7 +56,8 @@ public final class RootRequestGateTest {
     assertTrue(gate.scopeCurrent(sibling));
     assertTrue(gate.current(permit, enabled::get));
     var output = new ByteArrayOutputStream();
-    assertTrue(gate.write(output, PAYLOAD, permit, () -> enabled.get() && gate.scopeCurrent(sibling)));
+    assertTrue(
+        gate.write(output, PAYLOAD, permit, () -> enabled.get() && gate.scopeCurrent(sibling)));
   }
 
   @Test
@@ -67,10 +68,18 @@ public final class RootRequestGateTest {
       var request = gate.createScope(bridge, web);
       var revokedScope = revoked == 0 ? bridge : web;
       var output = new ByteArrayOutputStream();
-      assertFalse(gate.write(output, PAYLOAD, gate.capture(enabled::get),
-          () -> enabled.get() && gate.scopeCurrent(request), () -> gate.revokeScope(revokedScope)));
-      assertThrows(java.io.EOFException.class, () -> RootRequestWire.readCommitted(
-          new java.io.ByteArrayInputStream(output.toByteArray())));
+      assertFalse(
+          gate.write(
+              output,
+              PAYLOAD,
+              gate.capture(enabled::get),
+              () -> enabled.get() && gate.scopeCurrent(request),
+              () -> gate.revokeScope(revokedScope)));
+      assertThrows(
+          java.io.EOFException.class,
+          () ->
+              RootRequestWire.readCommitted(
+                  new java.io.ByteArrayInputStream(output.toByteArray())));
     }
   }
 

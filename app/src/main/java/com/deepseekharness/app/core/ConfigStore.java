@@ -345,8 +345,7 @@ public class ConfigStore {
     return ROOT_REQUESTS.createScope(parents);
   }
 
-  public static boolean rootScopeCurrent(
-      com.deepseekharness.app.util.RootRequestGate.Scope scope) {
+  public static boolean rootScopeCurrent(com.deepseekharness.app.util.RootRequestGate.Scope scope) {
     return ROOT_REQUESTS.scopeCurrent(scope);
   }
 

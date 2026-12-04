@@ -199,7 +199,12 @@ public final class HttpShellService {
         String requestId,
         long consentRevision,
         long webGeneration) {
-      this(run, screenRevision, requestId, consentRevision, webGeneration,
+      this(
+          run,
+          screenRevision,
+          requestId,
+          consentRevision,
+          webGeneration,
           com.deepseekharness.app.core.ConfigStore.createRootScope(run.rootScope));
     }
 
@@ -2990,8 +2995,7 @@ public final class HttpShellService {
   private com.deepseekharness.app.extdev.ExternalDeviceHost externalOperation(
       BridgeRequest request) {
     return new com.deepseekharness.app.extdev.ExternalDeviceHost(
-        ctx,
-        () -> rootBridgeCurrent(request.scope));
+        ctx, () -> rootBridgeCurrent(request.scope));
   }
 
   private String externalDeviceBind(BridgeRequest request) {

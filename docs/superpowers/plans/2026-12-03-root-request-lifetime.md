@@ -1,6 +1,6 @@
 # F01-B：外接请求取消与桥/Web 生命周期交接
 
-**Goal:** 使外接原生请求的取消、桥退出、Web 停止或换代在 Root 最终确认之前失效；取消一个请求不撤销其他请求。
+**Goal:** 已进入 cancelScope 的原生取消发布，与 Root 最终确认串行；桥退出/Web 停止或换代通过父 Scope 撤销。取消一个请求不撤销其他请求。
 
 **Architecture:** 在现有 RootRequestGate 内增加不可恢复的内存 Scope，可有同 owner 的父 Scope。桥、Web 代次和请求各持 Scope，撤销与最终 commit 共用 Root gate。最终外接检查改为不获取 LIFECYCLE/WebLifecycle 锁的快速谓词，保留目标和 consent revision 检查；既有完整准备检查继续用于普通桥路由。生命周期锁可短暂进入 Root gate，Root 最终外接回调不能反向进入生命周期锁。
 
@@ -23,11 +23,15 @@
 
 ## 执行
 
-- [ ] 先提交生产取消与最终确认重叠的有效 RED；新增 Scope 接线契约通过反射报清晰断言，不能冒充既有竞态复现。
-- [ ] 实现 Scope 与生产接线；在内存帧验证取消/父域失效、同级请求不受影响、Web 停止/换代/拒绝启动、桥退出、生命周期锁阻塞时最终检查可返回。
+- [x] 3e05c37 / 47124426213 / job144317235888：8 failures、0 errors/skips；1 项真实生产取消跨过最终 Root 门，7 项新增 API/字段契约缺失。
+- [x] 实现 Scope 与生产接线；补充同代 scope 配对、生产 HarnessSessionState 绑定及过时代次失败不误伤新代，等待规范化后定向 GREEN。
 - [ ] 云端定向 GREEN，官方规范化与源码/文档门禁；专职全增量逐行审查。
 - [ ] 更新现有 Draft PR5 的真实回执，不合并/发布/安装/授 Root。
 
 ## 留项
 
 Scope 检查与最后一字节由同 Root gate 串行，但最后回调中的 Root/目标/consent 偏好读取仍有潜在等待，不能声明任意回调无 I/O；broker 最终 API、完整 payload、桥普通 Root 路由的请求域、guest/跨进程、已有 UID0 后代、D2/D3/Scene/MT/真机仍分别验收。运行时故障与恢复认领的所有细分状态须按实际接线声明，不把 beginStop/beginStart 的通过扩写成全部崩溃回收。
+
+现有 peer EOF 侦听仅用于 VSCREEN，外接 GET 未新增在途断线/半关闭检测；测试直接调用生产 cancelScope，不模拟外接传输断线。外接 GET 的明确取消信号和半关闭兼容仍开放。Scope 不含独立 TTL，也不绑定 payload 或 broker。生产 Web 未启动、已停止或已明确报告失败的 Scope 不可用，不能靠后来重新启动恢复旧请求。
+
+规范化：ad879b9 的第一次与单 job 重试均因 Maven 工具 HTTP429中断；单测两次在旧 descriptor 的 DESCRIPTOR_LAUNCHER_BYTES:HttpShellService 处被拒绝，未启动测试，不计 RED/GREEN。b54309c 的 47342917769 使用锁文件已有官方发布资产并核验同一大小/SHA256/SHA1，规范化成功。工件只含排版与五个选择性 launcher 摘要及 runtimeId 更新；util/RootRequestGate、util/WebLifecycle 不在该选择性身份内，不能用 runtimeId 代表 APK 整体。
