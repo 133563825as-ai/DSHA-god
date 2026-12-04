@@ -20,6 +20,71 @@ public final class RootRequestGateTest {
   private static final byte[] PAYLOAD = "synthetic-request".getBytes(StandardCharsets.UTF_8);
 
   @Test
+  public void scopeRejectsNullForeignAndTooManyParents() {
+    assertFalse(gate.scopeCurrent(null));
+    var foreign = new RootRequestGate().createScope();
+    assertFalse(gate.scopeCurrent(foreign));
+    assertFalse(gate.scopeCurrent(gate.createScope(foreign)));
+    assertFalse(gate.scopeCurrent(gate.createScope((RootRequestGate.Scope) null)));
+    assertFalse(gate.scopeCurrent(gate.createScope((RootRequestGate.Scope[]) null)));
+    assertFalse(gate.scopeCurrent(gate.createScope(new RootRequestGate.Scope[33])));
+  }
+
+  @Test
+  public void parentRevocationNeverRevivesExistingOrNewChildren() {
+    var parent = gate.createScope();
+    var child = gate.createScope(parent);
+    var grandchild = gate.createScope(child);
+    assertTrue(gate.scopeCurrent(grandchild));
+    gate.revokeScope(parent);
+    gate.revokeScope(parent);
+    assertFalse(gate.scopeCurrent(child));
+    assertFalse(gate.scopeCurrent(grandchild));
+    assertFalse(gate.scopeCurrent(gate.createScope(parent)));
+    assertTrue(gate.scopeCurrent(gate.createScope()));
+  }
+
+  @Test
+  public void childCancellationDoesNotRevokeParentsSiblingsOrOrdinaryRootPermit() throws Exception {
+    var parent = gate.createScope();
+    var first = gate.createScope(parent);
+    var sibling = gate.createScope(parent);
+    var permit = gate.capture(enabled::get);
+    gate.revokeScope(first);
+    new RootRequestGate().revokeScope(parent);
+    assertTrue(gate.scopeCurrent(parent));
+    assertTrue(gate.scopeCurrent(sibling));
+    assertTrue(gate.current(permit, enabled::get));
+    var output = new ByteArrayOutputStream();
+    assertTrue(gate.write(output, PAYLOAD, permit, () -> enabled.get() && gate.scopeCurrent(sibling)));
+  }
+
+  @Test
+  public void eitherOfTwoParentsCanRevokeTheStagedFrame() throws Exception {
+    for (int revoked = 0; revoked < 2; revoked++) {
+      var bridge = gate.createScope();
+      var web = gate.createScope();
+      var request = gate.createScope(bridge, web);
+      var revokedScope = revoked == 0 ? bridge : web;
+      var output = new ByteArrayOutputStream();
+      assertFalse(gate.write(output, PAYLOAD, gate.capture(enabled::get),
+          () -> enabled.get() && gate.scopeCurrent(request), () -> gate.revokeScope(revokedScope)));
+      assertThrows(java.io.EOFException.class, () -> RootRequestWire.readCommitted(
+          new java.io.ByteArrayInputStream(output.toByteArray())));
+    }
+  }
+
+  @Test
+  public void scopeAncestryIsBoundedAndDuplicateParentsAreHarmless() {
+    var root = gate.createScope();
+    assertTrue(gate.scopeCurrent(gate.createScope(root, root)));
+    var child = root;
+    for (int i = 0; i < 32; i++) child = gate.createScope(child);
+    assertTrue(gate.scopeCurrent(child));
+    assertFalse(gate.scopeCurrent(gate.createScope(child)));
+  }
+
+  @Test
   public void enabledRequestWritesExactlyOnce() throws Exception {
     var permit = gate.capture(enabled::get);
     var output = new ByteArrayOutputStream();

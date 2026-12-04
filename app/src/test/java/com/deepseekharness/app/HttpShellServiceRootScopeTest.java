@@ -156,6 +156,45 @@ public final class HttpShellServiceRootScopeTest {
     return (WebLifecycle) invoke(ConfigStore.class, "createRootBoundWebLifecycle");
   }
 
+  @Test public void generationAndScopeMustBelongToTheSameWebRun() throws Exception {
+    WebLifecycle web = web();
+    long first = web.beginStart(false, false);
+    Object old = invoke(web, "rootScope", first);
+    assertTrue(live(old));
+    web.finishStart(first);
+    web.beginStart(false, false);
+    assertNull(invoke(web, "rootScope", first));
+    assertFalse(live(old));
+    assertTrue(live(invoke(web, "rootScope", web.generation())));
+  }
+
+  @Test public void productionSessionStateActuallyBindsItsWebLifecycle() throws Exception {
+    Object state = new com.deepseekharness.app.core.HarnessSessionState();
+    try {
+      WebLifecycle web = (WebLifecycle) field(state, "lifecycle");
+      assertNotNull(invoke(web, "rootScope"));
+      web.beginStart(false, false);
+      Object scope = invoke(web, "rootScope");
+      assertTrue(live(scope));
+      web.beginStop();
+      assertFalse(live(scope));
+    } finally {
+      ((ExecutorService) field(state, "io")).shutdownNow();
+    }
+  }
+
+  @Test public void staleFailureCannotRevokeReplacementWebScope() throws Exception {
+    WebLifecycle web = web();
+    long first = web.beginStart(false, false);
+    web.finishStart(first);
+    long second = web.beginStart(false, false);
+    Object scope = invoke(web, "rootScope");
+    invoke(web, "revokeRootScope", first);
+    assertTrue(live(scope));
+    invoke(web, "revokeRootScope", second);
+    assertFalse(live(scope));
+  }
+
   @Test public void webStopAndRestartCannotReviveOldScope() throws Exception {
     WebLifecycle web = web();
     assertFalse(live(invoke(web, "rootScope")));
@@ -216,6 +255,13 @@ public final class HttpShellServiceRootScopeTest {
   @Test public void finalExternalCheckDoesNotWaitForBridgeLifecycleLock() throws Exception {
     Object run = run(1), request = request(run);
     installRun(run);
+    assertTrue(new com.deepseekharness.app.extdev.ExternalDeviceHost(context).setEnabled(true));
+    Class<?> bridgeRequestType = Class.forName(HttpShellService.class.getName() + "$BridgeRequest");
+    Constructor<?> constructor = bridgeRequestType.getDeclaredConstructors()[0];
+    constructor.setAccessible(true);
+    Object bridgeRequest = constructor.newInstance("/app/extdev/operate", "/app/extdev/operate", "", false,
+        null, null, null, request);
+    Object host = invoke(service, "externalOperation", bridgeRequest);
     Object lifecycle = staticField("LIFECYCLE");
     var entered = new CountDownLatch(1);
     var release = new CountDownLatch(1);
@@ -223,7 +269,7 @@ public final class HttpShellServiceRootScopeTest {
     try {
       var holder = pool.submit(() -> { synchronized (lifecycle) { entered.countDown(); try { release.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } } });
       assertTrue(entered.await(5, TimeUnit.SECONDS));
-      var checking = pool.submit(() -> invoke(service, "rootBridgeCurrent", request));
+      var checking = pool.submit(() -> invoke(host, "dispatchCurrent"));
       assertEquals(Boolean.TRUE, checking.get(2, TimeUnit.SECONDS));
       release.countDown(); holder.get(5, TimeUnit.SECONDS);
     } finally {

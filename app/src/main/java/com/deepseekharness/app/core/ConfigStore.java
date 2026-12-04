@@ -340,6 +340,25 @@ public class ConfigStore {
     ROOT_REQUESTS.update(publication);
   }
 
+  public static com.deepseekharness.app.util.RootRequestGate.Scope createRootScope(
+      com.deepseekharness.app.util.RootRequestGate.Scope... parents) {
+    return ROOT_REQUESTS.createScope(parents);
+  }
+
+  public static boolean rootScopeCurrent(
+      com.deepseekharness.app.util.RootRequestGate.Scope scope) {
+    return ROOT_REQUESTS.scopeCurrent(scope);
+  }
+
+  public static void revokeRootScope(com.deepseekharness.app.util.RootRequestGate.Scope scope) {
+    ROOT_REQUESTS.revokeScope(scope);
+  }
+
+  /** 生产 Web 代次绑定同一 Root 门；旧无参生命周期仍供独立纯逻辑使用。 */
+  public static com.deepseekharness.app.util.WebLifecycle createRootBoundWebLifecycle() {
+    return new com.deepseekharness.app.util.WebLifecycle(ROOT_REQUESTS);
+  }
+
   /** 许可仅对本进程、本次 Root 设置代次有效；关闭再开启也不能复活旧请求。 */
   public com.deepseekharness.app.util.RootRequestGate.Permit captureRootRequest() {
     return ROOT_REQUESTS.capture(this::isRootShellAllowed);

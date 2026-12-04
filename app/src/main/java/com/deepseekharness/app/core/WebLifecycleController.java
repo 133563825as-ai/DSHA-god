@@ -2066,6 +2066,7 @@ final class WebLifecycleController {
 
   private void recordWebFailure(long generation, String reason) {
     synchronized (lifecycle) {
+      lifecycle.revokeRootScope(generation);
       if (lifecycle.isCurrent(generation))
         state.recovery.stage(generation, state.diagnostics.snapshot().stage);
       if (!lifecycle.isCurrent(generation) || !state.recovery.fail(generation, reason)) return;
@@ -2128,5 +2129,9 @@ final class WebLifecycleController {
   /** 当前 dsh 代次号（供 LAN 代理 / 配置页开关联动）。 */
   public long getWebGeneration() {
     return lifecycle.generation();
+  }
+
+  public com.deepseekharness.app.util.RootRequestGate.Scope rootRequestScope(long expectedGeneration) {
+    return lifecycle.rootScope(expectedGeneration);
   }
 }

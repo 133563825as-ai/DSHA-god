@@ -136,8 +136,12 @@ jobs:
             app/src/main/java/com/deepseekharness/app/extdev/ExternalDeviceHost.java
             app/src/main/java/com/deepseekharness/app/HttpShellService.java
             app/src/main/java/com/deepseekharness/app/core/ConfigStore.java
+            app/src/main/java/com/deepseekharness/app/core/HarnessController.java
+            app/src/main/java/com/deepseekharness/app/core/HarnessSessionState.java
+            app/src/main/java/com/deepseekharness/app/core/WebLifecycleController.java
             app/src/main/java/com/deepseekharness/app/core/DeviceGrants.java
             app/src/main/java/com/deepseekharness/app/util/RootRequestGate.java
+            app/src/main/java/com/deepseekharness/app/util/WebLifecycle.java
             app/src/main/java/com/deepseekharness/app/util/RootRequestWire.java
             app/src/main/java/com/deepseekharness/app/util/RootSettingsAuthority.java
             app/src/main/java/com/deepseekharness/app/ui/DeviceChannelsFragment.java
@@ -145,6 +149,7 @@ jobs:
             app/src/test/java/com/deepseekharness/app/RootShellRequestGateTest.java
             app/src/test/java/com/deepseekharness/app/ExternalTargetConfirmationTest.java
             app/src/test/java/com/deepseekharness/app/HttpShellServiceRootPlanTest.java
+            app/src/test/java/com/deepseekharness/app/HttpShellServiceRootScopeTest.java
             app/src/test/java/com/deepseekharness/app/core/ConfigStoreRootRequestTest.java
             app/src/test/java/com/deepseekharness/app/core/DeviceGrantsTest.java
             app/src/test/java/com/deepseekharness/app/ui/DeviceGrantsLayoutTest.java

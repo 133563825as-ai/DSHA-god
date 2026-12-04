@@ -13,6 +13,45 @@ public final class RootRequestGate {
   private long generation;
   private boolean settingsUnavailable;
 
+  /** 仅绑定进程内生命周期，不授予命令权限；父域一旦撤销，子域永不复活。 */
+  public static final class Scope {
+    private final RootRequestGate owner;
+    private final Scope[] ancestors;
+    private boolean revoked;
+
+    private Scope(RootRequestGate owner, Scope[] ancestors, boolean revoked) {
+      this.owner = owner;
+      this.ancestors = ancestors;
+      this.revoked = revoked;
+    }
+  }
+
+  /** 创建时展开有限祖先集，最终检查不递归、不进入任何业务锁或回调。 */
+  public synchronized Scope createScope(Scope... parents) {
+    var ancestors = new java.util.LinkedHashSet<Scope>();
+    if (parents == null || parents.length > 32) return new Scope(this, new Scope[0], true);
+    for (Scope parent : parents) {
+      if (parent == null || parent.owner != this) return new Scope(this, new Scope[0], true);
+      ancestors.add(parent);
+      java.util.Collections.addAll(ancestors, parent.ancestors);
+      if (ancestors.size() > 32) return new Scope(this, new Scope[0], true);
+    }
+    return new Scope(this, ancestors.toArray(new Scope[0]), false);
+  }
+
+  public synchronized boolean scopeCurrent(Scope scope) {
+    if (scope == null || scope.owner != this || scope.revoked) return false;
+    for (Scope ancestor : scope.ancestors) {
+      if (ancestor.owner != this || ancestor.revoked) return false;
+    }
+    return true;
+  }
+
+  /** 与最终 commit/EOF 同门；重复撤销无副作用，不影响其他请求或 Root 设置。 */
+  public synchronized void revokeScope(Scope scope) {
+    if (scope != null && scope.owner == this) scope.revoked = true;
+  }
+
   public static final class Permit {
     private final RootRequestGate owner;
     private final long generation;
