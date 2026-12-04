@@ -274,11 +274,6 @@ public class HarnessController {
     return web.getWebGeneration();
   }
 
-  public com.deepseekharness.app.util.RootRequestGate.Scope rootRequestScope(
-      long expectedGeneration) {
-    return web.rootRequestScope(expectedGeneration);
-  }
-
   public void resetExtraction() {
     proot.markNotExtracted();
   }

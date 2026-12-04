@@ -753,7 +753,7 @@ public final class HttpShellService {
                   new com.deepseekharness.app.core.DeviceGrants(ctx).consentPolicy().revision(),
                   webGeneration,
                   com.deepseekharness.app.core.ConfigStore.createRootScope(
-                      run.rootScope, HarnessController.get(ctx).rootRequestScope(webGeneration)));
+                      run.rootScope, DshaApp.from(ctx).harnessSession().rootRequestScope(webGeneration)));
           run.clients.add(client);
           run.pool.execute(
               () -> {

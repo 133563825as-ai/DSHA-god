@@ -2131,8 +2131,4 @@ final class WebLifecycleController {
     return lifecycle.generation();
   }
 
-  public com.deepseekharness.app.util.RootRequestGate.Scope rootRequestScope(
-      long expectedGeneration) {
-    return lifecycle.rootScope(expectedGeneration);
-  }
 }

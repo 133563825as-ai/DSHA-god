@@ -9,6 +9,10 @@ import java.util.concurrent.ScheduledExecutorService;
 /** Application-owned Web lifetime. Legacy facades share this exact queue and generation. */
 public final class HarnessSessionState {
   final WebLifecycle lifecycle = ConfigStore.createRootBoundWebLifecycle();
+
+  public com.deepseekharness.app.util.RootRequestGate.Scope rootRequestScope(long expectedGeneration) {
+    return lifecycle.rootScope(expectedGeneration);
+  }
   final com.deepseekharness.app.util.WebStartProtection startProtection =
       new com.deepseekharness.app.util.WebStartProtection(
           lifecycle, android.os.SystemClock::elapsedRealtime);

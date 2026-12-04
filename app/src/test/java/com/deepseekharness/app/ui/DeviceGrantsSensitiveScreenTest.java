@@ -220,6 +220,12 @@ public final class DeviceGrantsSensitiveScreenTest {
     assertNotNull("row summary must reflect off", findText(page(), "支付 不启用"));
   }
 
+  @Test
+  public void policyInvalidationCanInitializeItsNativeOwners() {
+    start();
+    com.deepseekharness.app.HttpShellService.screenPolicyChanged(RuntimeEnvironment.getApplication());
+  }
+
   private static void collect(View view, StringBuilder out) {
     if (view instanceof TextView text) out.append(text.getText()).append('\n');
     if (view instanceof ViewGroup group)

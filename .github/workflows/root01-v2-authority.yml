@@ -168,6 +168,7 @@ jobs:
             app/src/test/java/com/deepseekharness/app/core/ConfigStoreRootRequestTest.java
             app/src/test/java/com/deepseekharness/app/core/DeviceGrantsTest.java
             app/src/test/java/com/deepseekharness/app/ui/DeviceGrantsLayoutTest.java
+            app/src/test/java/com/deepseekharness/app/ui/DeviceGrantsSensitiveScreenTest.java
             app/src/test/java/com/deepseekharness/app/util/RootRequestGateTest.java
             app/src/test/java/com/deepseekharness/app/util/RootRequestWireTest.java
             app/src/test/java/com/deepseekharness/app/util/RootSettingsAuthorityTest.java
