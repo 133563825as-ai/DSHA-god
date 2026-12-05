@@ -92,6 +92,9 @@ public final class Root01DeviceAudit extends Instrumentation {
       result.putString("cases", cases.toString());
       result.putInt("sdk", android.os.Build.VERSION.SDK_INT);
       result.putInt("pid", android.os.Process.myPid());
+      String slots = RootShell.slotSnapshot();
+      result.putString("helper_slots_after", slots);
+      if (!slots.contains("active=0 lingering=0")) result.putString("result", "FAIL_HELPERS_UNCONFIRMED");
       finish("PASS".equals(result.getString("result")) ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
     }
   }
