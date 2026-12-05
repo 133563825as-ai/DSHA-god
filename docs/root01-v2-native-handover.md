@@ -1,6 +1,6 @@
 # Root-01 V2：原生 Root 交付与设置恢复
 
-状态：本阶段原生接线已通过有效 RED、定向 GREEN、去最终门控负控和完整 Source；准备以 Draft PR 交付。不是完整 Root 安全验收，也不是当前真机结果。
+状态：本页分别记录原生接线、F01-A 外设保存和 F01-B 生命周期子阶段，已延续交付 Draft PR5；各阶段证据分别列出。不是完整 Root 安全验收，也不是当前真机结果。
 
 ## 本轮来源和边界
 
@@ -61,10 +61,34 @@ GREEN：[47070848435](https://github.com/133563825as-ai/DSHA-god/actions/runs/47
 
 此为源码/Robolectric 回归，不连接 Root，不执行外设命令，不证明真实磁盘、手机或全管理器兼容性。实施计划见 [F01-A](superpowers/plans/2026-12-03-root-external-save-handover.md)。
 
+## F01-B：已发布取消与桥/Web 生命周期（2026-12-04）
+
+首轮源码 `1065b5d1d86915d4cbbb278a6601ee714cec0d24` 为 externalOperation 创建的外接 bind、operate（含专用 install）、watch host 内的 execExternal / execExternalAdbSession / execExternalAdbSteps 三类结构化 helper 最终交付加入 Root gate 持有的内存 Scope，后续归属修订与全量回归如下。桥与 Web 代次是父 Scope，请求是独立子 Scope；父域撤销会传递失效，取消一个请求不撤销同级请求或普通 Root 许可。Scope 不授予 Root，也不绑定完整 payload、独立 TTL 或 broker。
+
+`cancelScope` 一旦被上层调用，先在 Root 最终确认所用的同一门内撤 Scope，再发布 canceled 和通知 broker。Root 已进入最终提交时，取消等待该提交离开；取消先发布时，旧暂存帧不能提交。它不撤回已经发出的命令，不代替 UID0 后代回收。桥 `finishRun` 在连接关闭和状态保存前先撤父域；Web 的开始/认领换代创建新域，停止和当前代次明确报告失败会撤旧域，过代失败不误伤新代。初始/已停止的 Web Scope 不可用，后续重启不复活旧请求；这里不把它扩写为全部崩溃与恢复状态已验收。
+
+上述 externalOperation 路径的最终谓词改为 Scope、volatile 状态及 consent revision 检查，不再获取桥/Web 生命周期锁；Root 与目标偏好读取仍有潜在等待。请求捕获的 Web generation 与 Scope 必须匹配，否则构造不可用父域，避免两次读取拼接不同代次。生产 HarnessSessionState 使用绑定 Root gate 的生命周期工厂，原无参纯逻辑构造保持兼容。
+
+RED：`3e05c37` / [47124426213](https://github.com/133563825as-ai/DSHA-god/actions/runs/47124426213)，8 failures、0 errors/skips。其中 1 项实际调用生产取消方法，复现其在最终 Root 临界区仍未结束时提前返回；其余 7 项是新增 API/字段契约断言，不冒充 7 个既有竞态。
+
+GREEN：[47344297473](https://github.com/133563825as-ai/DSHA-god/actions/runs/47344297473)，job `145080331427` XML：HttpShellServiceRootScope 11、RootRequestGate 16、WebLifecycle 3、ExternalTargetConfirmation 10、RootShellRequestGate 10、ConfigStoreRootRequest 15，共 65 项，失败/错误/跳过均为 0。测试为内存帧、Robolectric 和既有宿主 Java helper 隔离回归，不取得真实 Root、不执行外设命令。
+
+规范化 [47342917769](https://github.com/133563825as-ai/DSHA-god/actions/runs/47342917769) 成功，官方工具验证 Java token 不变；生成差异仅为五个 launcher 摘要及 runtimeId `a2f0b6dd82c7b1e40e8d24fa8df99477247a0e548a20c1c9319ee4fcf6f1d61f`。新增 util 仍不在选择性 launcher 身份内。早先两次工具下载 HTTP429 和旧 descriptor 阻止测试启动的结果均不计 RED/GREEN，详细过程见 [F01-B 计划](superpowers/plans/2026-12-03-root-request-lifetime.md)。
+
+全量暴露的两项问题均保留记录：1065b5d 的 Source 4566 项中 1 项屏幕策略断言失败，host 的 Facade 行数门禁失败。查询已在 ae7c8bd 归回实际持有生命周期的 HarnessSessionState，HarnessController 恢复为 300 行，未放宽门槛。屏幕失败由新增桥退出测试用普通 Application 初始化并留下全局 PhoneControlCoordinator 引起；b8fe8cd 的直接失效调用用例显示 `DSHA_APPLICATION_SCOPE_UNAVAILABLE`，并非生产策略应当允许绕过归属检查。f040f9f 的测试改用 DshaApp 子类，并成对快照/恢复 coordinator 与 overlay callback；生产检查和 HANDOFF 断言均未放宽。
+
+联合 GREEN：[47502397518](https://github.com/133563825as-ai/DSHA-god/actions/runs/47502397518)，f040f9f 的 RootScope 11 + 屏幕设置 4 = 15 项，失败/错误/跳过均为 0；该运行的规范化只改变一份测试排版，已在 1ee374d 应用。最新生产 runtimeId 为 `d334cc45b76a0cc572c8a6b39c2327e068a502168630a68a6dd95d005884522e`，来自 [47345953726](https://github.com/133563825as-ai/DSHA-god/actions/runs/47345953726) 官方生成，HarnessController 摘要已回到原值。
+
+f040f9f 的 [Source 47502397528](https://github.com/133563825as-ai/DSHA-god/actions/runs/47502397528) 中，unit job `145619526298` 实际执行 4567 项，失败/错误/跳过均为 0；host job `145619526340` 的逐入口回执为 101 个唯一入口全部 PASS。该 run 的格式任务尚未通过，不记为全部门禁成功；1ee374d 只应用上述官方测试排版，后续当前检查另行核对。该阶段仍不是 APK、签名或真机验收。
+
+最终源码/测试提交 `1ee374d5733720140e3b4a47a917f6769b4bc064` 的 [PR Source 47503139484](https://github.com/133563825as-ai/DSHA-god/actions/runs/47503139484) 五任务全部成功：unit `145621789970` 共 4567 项，失败/错误/跳过均为 0；host `145621789900` 的 101 个唯一入口全部 PASS；完整格式、契约和固定输入均成功。[文档 47503139639](https://github.com/133563825as-ai/DSHA-god/actions/runs/47503139639) 成功。同源码另一次 push Source `47503135296` 的格式下载 HTTP429 失败保留为环境失败，不改写为通过。后续文档补记不改变该源码身份。专职 AI 已完整逐行审查本阶段代码、规范化、测试隔离及相关上下文；最终纯文档增量另做绑定复核，不以 CI 代替审查。
+
+现有 peer EOF 侦听仅在 VSCREEN；外接 GET 未新增在途断线/半关闭检测。上述取消测试直接调用生产 cancelScope，不模拟外接传输断线。外接 GET 明确取消信号与合法半关闭兼容仍开放，不能写成“所有断线均即时撤销”。默认 status/discover/inspect host 的 Root 探测未接入这条请求 Scope；即使是上述 scoped host，其 requireReady→rootVerified→普通 RootShell.exec("id") 探测也未绑定 Scope，不能把准备阶段全部 Root 调用算作已完成。桥普通 Root 路由与 guest 的请求域同样未覆盖。
+
 ## 未关闭
 
-外接业务的 TARGET_LOCK、单请求取消和 bridge/Web 生命周期仍由不同 owner 控制，现有 BooleanSupplier 不构成统一提交协议，F01 仍开放。
-F01-A 已移出外设 commit 的磁盘等待；外接 supplier 在 Root gate 内仍会进入 TARGET_LOCK 并读取偏好，也会调用请求/bridge/Web 的检查。偏好初始化、读取等待及其他 owner 的最终提交窗口尚未关闭，不能承诺任意 supplier 都无阻塞或完整 F01 已完成。
+externalOperation host 的三类结构化外接 helper 最终交付已用同 Root 门串行已发布取消、目标变更与桥/Web 父域撤销；status/discover/inspect、requireReady 中普通 Root id 探测、桥普通 Root、broker、完整操作与审批绑定及其他入口仍未统一，F01 整体仍开放。
+F01-A 已移出外设 commit 的磁盘等待，F01-B 移除了此外接最终谓词中的桥/Web 生命周期锁；外接 supplier 仍会进入 TARGET_LOCK 并读取偏好。偏好初始化、读取等待、外接传输取消检测与其他入口的最终提交窗口尚未关闭，不能承诺任意 supplier 都无阻塞或完整 F01 已完成。
 Root 新进程关闭与 Strict 已有本轮源码状态机；短信 smsUnavailable 是进程内状态，新进程仍读取磁盘 sms_read。短信保存失败后的跨进程 / 新会话恢复尚未关闭，不能概括为完整 D3 已完成。
 前一阶段 broker API 尚未接入该 Root gate，不宣称两者已经组成一个全局授权 owner。
 guest/ADB+su 跨进程派发、完整操作与审批绑定、真实 su 等待、全部 UID0 后代回收、D2 递归路径、Scene/MT 高风险操作接线、当前 APK 与真机矩阵均未因本轮源码测试完成。
