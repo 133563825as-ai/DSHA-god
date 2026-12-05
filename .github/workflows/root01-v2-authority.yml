@@ -1,0 +1,214 @@
+name: Root01 V2 authority primitive
+on:
+  push:
+    branches: ['codex/root01-v2-authority-20261129']
+  workflow_dispatch:
+    inputs:
+      normalize:
+        description: Produce reviewed formatter and descriptor outputs in an artifact
+        type: boolean
+        default: false
+      native_tests:
+        description: Optional Gradle test patterns for production Root wiring
+        type: string
+        default: ''
+      native_negative:
+        description: Run the controlled final Root gate removal on the runner only
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  native-inputs:
+    if: github.event_name == 'workflow_dispatch' && (inputs.native_tests != '' || inputs.native_negative)
+    uses: ./.github/workflows/_node-inputs.yml
+    with:
+      rebuild_runtime: false
+      artifact: root-native-inputs
+  native-unit:
+    if: github.event_name == 'workflow_dispatch' && inputs.native_tests != ''
+    needs: native-inputs
+    uses: ./.github/workflows/_node-unit-tests.yml
+    with:
+      mode: source-only
+      handoff: ${{ needs.native-inputs.outputs.artifact }}
+      sunset_test: false
+      forks: 1
+      tests: ${{ inputs.native_tests }}
+      artifact: root-native-unit-results
+  native-negative:
+    if: github.event_name == 'workflow_dispatch' && inputs.native_negative
+    needs: native-inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+      - uses: ./.github/actions/android-sdk
+        with:
+          ndk: 'false'
+      - uses: ./.github/actions/restore-handoff
+        with:
+          artifact: ${{ needs.native-inputs.outputs.artifact }}
+          fixture: 'true'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/robolectric-deps
+          key: robolectric-android-all-${{ hashFiles('tools/robolectric-sdk.lock.json') }}
+          restore-keys: |
+            robolectric-android-all-${{ hashFiles('tools/robolectric-sdk.lock.json') }}-partial-
+      - name: Prepare exact Robolectric dependencies
+        run: python3 tools/prepare-robolectric-sdks.py --dir "$RUNNER_TEMP/robolectric-deps"
+      - name: Prepare an explicit temporary negative-control copy
+        run: |
+          mutation_dir=$(mktemp -d "$RUNNER_TEMP/root-native-negative.XXXXXX")
+          cp -a --reflink=auto "$GITHUB_WORKSPACE/." "$mutation_dir/"
+          export ROOT_NATIVE_MUTATION_DIR="$mutation_dir"
+          echo "ROOT_NATIVE_MUTATION_DIR=$mutation_dir" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path(os.environ['ROOT_NATIVE_MUTATION_DIR'])
+          source = root / 'app/src/main/java/com/deepseekharness/app/RootShell.java'
+          proof = {'commit': os.environ['GITHUB_SHA'],
+                   'sourceSha256': hashlib.sha256(source.read_bytes()).hexdigest()}
+          (root / '.root-native-negative-copy.json').write_text(json.dumps(proof), encoding='utf-8')
+          PY
+      - name: Remove final native gate only in the marked temporary copy
+        working-directory: ${{ env.ROOT_NATIVE_MUTATION_DIR }}
+        run: |
+          python3 tools/root-native-negative.py mutate
+          python3 tools/prepare-runtime-descriptor.py --write
+          python3 tools/verify-runtime-descriptor-source.py
+      - name: Require exactly seven intended native wiring failures
+        working-directory: ${{ env.ROOT_NATIVE_MUTATION_DIR }}
+        env:
+          DSHA_ROBOLECTRIC_DEPENDENCY_DIR: ${{ runner.temp }}/robolectric-deps
+        run: |
+          set +e
+          chmod +x gradlew
+          ./gradlew :app:testStandardDebugUnitTest --no-daemon --max-workers=2 --rerun-tasks -Pdsha.sourceOnlyTests=true -x :app:prepareStandardAssets -x :app:prepareRecoveryAssets --tests com.deepseekharness.app.RootShellRequestGateTest > root-native-negative.log 2>&1
+          result=$?
+          set -e
+          cat root-native-negative.log
+          python3 tools/root-native-negative.py verify --gradle-exit "$result"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: root-native-wiring-negative-results
+          path: |
+            ${{ env.ROOT_NATIVE_MUTATION_DIR }}/root-native-negative.log
+            ${{ env.ROOT_NATIVE_MUTATION_DIR }}/root-native-negative-receipt.json
+            ${{ env.ROOT_NATIVE_MUTATION_DIR }}/app/build/test-results/testStandardDebugUnitTest
+          if-no-files-found: error
+  normalize-inputs:
+    if: github.event_name == 'workflow_dispatch' && inputs.normalize
+    uses: ./.github/workflows/_node-inputs.yml
+    with:
+      rebuild_runtime: false
+  normalize:
+    needs: normalize-inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          gradle-cache: 'false'
+      # This job intentionally regenerates the stale source descriptor. Verify the handoff
+      # bytes first, then verify the descriptor only after canonical generation below.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ needs.normalize-inputs.outputs.artifact }}
+          path: ${{ runner.temp }}/dsha-handoff
+      - name: Verify and unpack exact input handoff
+        run: python3 tools/ci-handoff.py unpack --dir "$RUNNER_TEMP/dsha-handoff"
+      - name: Generate canonical source and descriptor
+        run: |
+          # Maven 两次 HTTP429 后使用锁文件已有的官方发布资产；不改变任何锁定摘要。
+          python3 - <<'PY'
+          import hashlib, json, urllib.request
+          from pathlib import Path
+          lock = json.loads(Path('tools/java-format.lock.json').read_text())
+          jar = Path('app/build/java-format') / lock['artifact']
+          if not jar.exists():
+              with urllib.request.urlopen(lock['releaseArtifactUrl'], timeout=60) as response:
+                  data = response.read(lock['size'] + 1)
+              if (len(data) != lock['size'] or hashlib.sha256(data).hexdigest() != lock['sha256']
+                      or hashlib.sha1(data).hexdigest() != lock['publishedSha1']):
+                  raise SystemExit('FORMAT_RELEASE_DIGEST_MISMATCH')
+              jar.parent.mkdir(parents=True, exist_ok=True)
+              jar.write_bytes(data)
+          PY
+          files=(
+            app/src/debug/java/com/deepseekharness/app/Root01DeviceAudit.java
+            app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java
+            app/src/main/java/com/deepseekharness/app/RootShell.java
+            app/src/main/java/com/deepseekharness/app/RootShellMain.java
+            app/src/main/java/com/deepseekharness/app/extdev/ExternalDeviceHost.java
+            app/src/main/java/com/deepseekharness/app/HttpShellService.java
+            app/src/main/java/com/deepseekharness/app/core/ConfigStore.java
+            app/src/main/java/com/deepseekharness/app/core/HarnessController.java
+            app/src/main/java/com/deepseekharness/app/core/HarnessSessionState.java
+            app/src/main/java/com/deepseekharness/app/core/WebLifecycleController.java
+            app/src/main/java/com/deepseekharness/app/core/DeviceGrants.java
+            app/src/main/java/com/deepseekharness/app/util/RootRequestGate.java
+            app/src/main/java/com/deepseekharness/app/util/WebLifecycle.java
+            app/src/main/java/com/deepseekharness/app/util/RootRequestWire.java
+            app/src/main/java/com/deepseekharness/app/util/RootSettingsAuthority.java
+            app/src/main/java/com/deepseekharness/app/ui/DeviceChannelsFragment.java
+            app/src/main/java/com/deepseekharness/app/ui/PermissionChannelCard.java
+            app/src/test/java/com/deepseekharness/app/RootShellRequestGateTest.java
+            app/src/test/java/com/deepseekharness/app/ExternalTargetConfirmationTest.java
+            app/src/test/java/com/deepseekharness/app/HttpShellServiceRootPlanTest.java
+            app/src/test/java/com/deepseekharness/app/HttpShellServiceRootScopeTest.java
+            app/src/test/java/com/deepseekharness/app/core/ConfigStoreRootRequestTest.java
+            app/src/test/java/com/deepseekharness/app/core/DeviceGrantsTest.java
+            app/src/test/java/com/deepseekharness/app/ui/DeviceGrantsLayoutTest.java
+            app/src/test/java/com/deepseekharness/app/ui/DeviceGrantsSensitiveScreenTest.java
+            app/src/test/java/com/deepseekharness/app/util/RootRequestGateTest.java
+            app/src/test/java/com/deepseekharness/app/util/RootRequestWireTest.java
+            app/src/test/java/com/deepseekharness/app/util/RootSettingsAuthorityTest.java
+          )
+          python3 tools/format-java.py --write --files "${files[@]}"
+          python3 tools/prepare-runtime-descriptor.py --write
+          python3 tools/verify-runtime-descriptor-source.py
+          tar -czf normalized-root01.tgz "${files[@]}" app/src/main/assets/runtime-descriptor.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: root01-v2-canonical-source
+          path: normalized-root01.tgz
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          gradle-cache: 'false'
+      - name: Run final commit regressions
+        run: |
+          set -o pipefail
+          python3 tools/test-root-final-commit.py | tee root01-v2-results.txt
+      - name: Verify CI workflow contracts
+        run: python3 tools/test-ci-workflows.py
+      - name: Verify mutation safety in synthetic temporary trees
+        run: python3 tools/test-root-native-negative-safety.py
+      - name: Verify removed-serialization negative control
+        run: |
+          set -o pipefail
+          python3 tools/test-root-final-commit.py --negative-control | tee root01-v2-negative-control.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: root01-v2-authority-results
+          path: |
+            root01-v2-results.txt
+            root01-v2-negative-control.txt
+          if-no-files-found: warn

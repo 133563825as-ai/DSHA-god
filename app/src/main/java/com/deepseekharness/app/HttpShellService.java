@@ -189,6 +189,7 @@ public final class HttpShellService {
     final long consentRevision;
     final long webGeneration;
     final String requestId;
+    final com.deepseekharness.app.util.RootRequestGate.Scope rootScope;
     volatile boolean canceled;
     volatile com.deepseekharness.app.capabilities.CapabilityRequest capability;
 
@@ -198,11 +199,28 @@ public final class HttpShellService {
         String requestId,
         long consentRevision,
         long webGeneration) {
+      this(
+          run,
+          screenRevision,
+          requestId,
+          consentRevision,
+          webGeneration,
+          com.deepseekharness.app.core.ConfigStore.createRootScope(run.rootScope));
+    }
+
+    RequestScope(
+        BridgeRun run,
+        long screenRevision,
+        String requestId,
+        long consentRevision,
+        long webGeneration,
+        com.deepseekharness.app.util.RootRequestGate.Scope rootScope) {
       this.run = run;
       this.screenRevision = screenRevision;
       this.requestId = requestId;
       this.consentRevision = consentRevision;
       this.webGeneration = webGeneration;
+      this.rootScope = rootScope;
     }
   }
 
@@ -338,6 +356,8 @@ public final class HttpShellService {
   /** 每一轮监听独立持有 socket/线程池，迟到的旧线程只能清理自己的资源。 */
   private static final class BridgeRun {
     final long generation;
+    final com.deepseekharness.app.util.RootRequestGate.Scope rootScope =
+        com.deepseekharness.app.core.ConfigStore.createRootScope();
     final String runId = java.util.UUID.randomUUID().toString();
     volatile ServerSocket server, server6;
     final java.util.Set<Socket> clients =
@@ -724,13 +744,17 @@ public final class HttpShellService {
           long headerDeadline =
               com.deepseekharness.app.util.HttpProtocol.deadline(
                   com.deepseekharness.app.util.HttpProtocol.BRIDGE.timeoutMs);
+          long webGeneration = HarnessController.get(ctx).getWebGeneration();
           RequestScope scope =
               new RequestScope(
                   run,
                   uiGrant.revision(),
                   java.util.UUID.randomUUID().toString(),
                   new com.deepseekharness.app.core.DeviceGrants(ctx).consentPolicy().revision(),
-                  HarnessController.get(ctx).getWebGeneration());
+                  webGeneration,
+                  com.deepseekharness.app.core.ConfigStore.createRootScope(
+                      run.rootScope,
+                      DshaApp.from(ctx).harnessSession().rootRequestScope(webGeneration)));
           run.clients.add(client);
           run.pool.execute(
               () -> {
@@ -770,6 +794,8 @@ public final class HttpShellService {
     synchronized (LIFECYCLE) {
       // 旧 accept 线程的 finally 可以迟到，但不能清空新实例的就绪状态。
       if (activeRun != run || !LIFECYCLE.isCurrent(run.generation)) return;
+      // 先收回最终交付许可，再关闭连接、确认窗口与落盘；Root 回调不获取 LIFECYCLE。
+      com.deepseekharness.app.core.ConfigStore.revokeRootScope(run.rootScope);
       running = false;
       bridgePort = 0;
       try {
@@ -958,6 +984,7 @@ public final class HttpShellService {
 
   private void cancelScope(RequestScope scope) {
     if (scope == null) return;
+    com.deepseekharness.app.core.ConfigStore.revokeRootScope(scope.rootScope);
     scope.canceled = true;
     var capability = scope.capability;
     if (capability != null) DshaApp.from(ctx).capabilityBroker().cancel(capability);
@@ -1223,6 +1250,14 @@ public final class HttpShellService {
                   "paths",
                   new org.json.JSONObject(
                       com.deepseekharness.app.util.DeviceShellPolicy.pathRules()));
+      if (root && !new com.deepseekharness.app.core.ConfigStore(ctx).isRootShellAllowed())
+        return value
+            .put("kind", "DENY")
+            .put("argv", new org.json.JSONArray())
+            .put(
+                "reason",
+                com.deepseekharness.app.util.UiText.text("[POLICY_BLOCKED] 未允许 root shell"))
+            .toString();
       String source = ctx.getApplicationInfo().sourceDir;
       if (!source.equals(new java.io.File(source).getCanonicalPath())
           || !com.deepseekharness.app.util.DeviceShellPolicy.canonicalApkPath(source))
@@ -1235,16 +1270,6 @@ public final class HttpShellService {
           .put("selfPackage", ctx.getPackageName())
           .put("selfUid", ctx.getApplicationInfo().uid)
           .put("sourceApk", source);
-      if (root
-          && !ctx.getSharedPreferences(Constants.PREFS, 0)
-              .getBoolean(Constants.KEY_ALLOW_ROOT_SHELL, false))
-        return value
-            .put("kind", "DENY")
-            .put("argv", new org.json.JSONArray())
-            .put(
-                "reason",
-                com.deepseekharness.app.util.UiText.text("[POLICY_BLOCKED] 未允许 root shell"))
-            .toString();
       if (plan.kind == com.deepseekharness.app.util.DeviceShellPolicy.Kind.SHELL
           && plan.shell != null) {
         // guest 只在 kind=SHELL、mode 合法且 su=true 时执行原始命令；rootOnly 留给原生选择器核验。
@@ -1462,6 +1487,18 @@ public final class HttpShellService {
               == new com.deepseekharness.app.core.DeviceGrants(ctx).consentPolicy().revision()
           && LIFECYCLE.isCurrent(scope.run.generation);
     }
+  }
+
+  /** 外接 Root 的最终谓词：不进入桥/Web 生命周期锁；父域撤销已与 Root commit 串行。 */
+  private boolean rootBridgeCurrent(RequestScope scope) {
+    return scope != null
+        && com.deepseekharness.app.core.ConfigStore.rootScopeCurrent(scope.rootScope)
+        && !scope.canceled
+        && scope.run != null
+        && running
+        && activeRun == scope.run
+        && scope.consentRevision
+            == new com.deepseekharness.app.core.DeviceGrants(ctx).consentPolicy().revision();
   }
 
   private boolean screenBridgeCurrent(RequestScope scope) {
@@ -2959,10 +2996,7 @@ public final class HttpShellService {
   private com.deepseekharness.app.extdev.ExternalDeviceHost externalOperation(
       BridgeRequest request) {
     return new com.deepseekharness.app.extdev.ExternalDeviceHost(
-        ctx,
-        () ->
-            bridgeCurrent(request.scope)
-                && request.scope.webGeneration == HarnessController.get(ctx).getWebGeneration());
+        ctx, () -> rootBridgeCurrent(request.scope));
   }
 
   private String externalDeviceBind(BridgeRequest request) {

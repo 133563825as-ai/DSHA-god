@@ -132,8 +132,37 @@ public final class CapabilityBroker {
     return permit != null && permit.owner == this && current(permit.request);
   }
 
+  /**
+   * 同一 owner 内，将最后确认与 cancel/revoke 串行；只供受信原生适配器接线。
+   *
+   * <p>action 仅匹配现有 request.action，不证明实际 payload 或外部目标仍有效。适配器必须另行
+   * 绑定完整操作，并在返回撤销完成前撤销此 broker 的许可。callback 只能做短小的最后提交，
+   * 不得执行准备、磁盘/网络等待、su 审批，或进入其他 owner 的锁。尚未接入 Root helper。
+   *
+   * <p>callback 一旦开始，无论正常返回或抛异常都消费许可；异常可能已产生副作用，不能重放。
+   */
+  public synchronized boolean commitDispatch(
+      DispatchPermit permit, String expectedAction, CommitAction commit)
+      throws java.io.IOException {
+    if (permit == null
+        || permit.owner != this
+        || permit.committed
+        || !current(permit.request)
+        || !permit.request.action.equals(expectedAction)) return false;
+    java.util.Objects.requireNonNull(commit, "commit");
+    permit.committed = true;
+    commit.commit();
+    return true;
+  }
+
+  @FunctionalInterface
+  public interface CommitAction {
+    void commit() throws java.io.IOException;
+  }
+
   public static final class DispatchPermit {
     private final CapabilityBroker owner;
+    private boolean committed;
     public final CapabilityRequest request;
 
     private DispatchPermit(CapabilityBroker owner, CapabilityRequest request) {
