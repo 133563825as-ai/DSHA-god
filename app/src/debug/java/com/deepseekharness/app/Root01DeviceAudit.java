@@ -14,7 +14,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -26,7 +25,9 @@ public final class Root01DeviceAudit extends Instrumentation {
 
   @Override public void onCreate(Bundle arguments) {
     super.onCreate(arguments);
-    mode = arguments == null ? "safe" : arguments.getString("mode", "safe");
+    String requested = arguments == null ? "safe" : arguments.getString("mode", "safe");
+    mode = requested != null && java.util.Set.of("safe", "seed-restart", "check-restart", "root").contains(requested)
+        ? requested : "invalid";
     start();
   }
 
@@ -63,7 +64,6 @@ public final class Root01DeviceAudit extends Instrumentation {
         config.setRootShellAllowed(true);
         config.setRootPolicyMode(DeviceShellPolicy.Mode.FULL);
         config.beginRootSettingsChange(); // 只保留磁盘旧值，当前进程仍撤权。
-        seeded = true;
         check("seed_saved_but_process_disarmed", !config.isRootShellAllowed());
       } else if (mode.equals("check-restart")) {
         var prefs = app.getSharedPreferences(Constants.PREFS, 0);
@@ -76,6 +76,7 @@ public final class Root01DeviceAudit extends Instrumentation {
         safeFrames(config);
       }
       result.putString("result", "PASS");
+      seeded = mode.equals("seed-restart");
     } catch (Throwable error) {
       result.putString("result", "FAIL");
       result.putString("failure_type", error.getClass().getSimpleName());
@@ -90,6 +91,7 @@ public final class Root01DeviceAudit extends Instrumentation {
       result.putString("mode", mode);
       result.putString("cases", cases.toString());
       result.putInt("sdk", android.os.Build.VERSION.SDK_INT);
+      result.putInt("pid", android.os.Process.myPid());
       finish("PASS".equals(result.getString("result")) ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
     }
   }
@@ -179,13 +181,21 @@ public final class Root01DeviceAudit extends Instrumentation {
             revoke.run();
           }, current);
       check(label, staged[0] && !sent);
-      check(label + "_helper_exited", owned.waitFor(10, TimeUnit.SECONDS));
-      // UID0 STAGED 在生产 helper 的真实 UID 检查之后；无 commit 只能得到拒绝，不能得到 id 结果。
-      byte[] output = owned.getInputStream().readNBytes(65_536);
-      String text = new String(output, StandardCharsets.UTF_8);
+      var captured = com.deepseekharness.app.util.BoundedProcessRunner.collect(owned, 10_000, 65_536, process -> {
+        try { call("destroyQuietly", new Class<?>[] {Process.class}, process); }
+        catch (Exception ignored) { /* 由生产 finish 登记滞留，不把清理失败算通过。 */ }
+      });
+      check(label + "_complete_helper_exit", !captured.timedOut && !captured.truncated
+          && captured.exitCode == 0 && !owned.isAlive());
+      // UID0 STAGED 在生产 helper 的真实 UID 检查之后；必须有完整明确拒绝，缺失结果保持失败。
+      String text = captured.output;
       int marker = text.lastIndexOf(RootShellMain.RESULT);
-      if (marker >= 0) text = new String(android.util.Base64.decode(text.substring(marker + RootShellMain.RESULT.length()).trim(), android.util.Base64.DEFAULT), StandardCharsets.UTF_8);
-      check(label + "_no_business_uid0_result", !text.contains("uid=0("));
+      check(label + "_result_frame_present", marker >= 0);
+      text = new String(android.util.Base64.decode(text.substring(marker + RootShellMain.RESULT.length()).trim(), android.util.Base64.DEFAULT), StandardCharsets.UTF_8);
+      check(label + "_explicit_uncommitted_refusal", text.startsWith("[ROOT_EXEC_FAILED]")
+          && text.contains("ROOT_REQUEST_NOT_COMMITTED")
+          && com.deepseekharness.app.util.DeviceCommandResult.exitCode(text) == 126
+          && !text.contains("uid=0("));
     } finally {
       call("finish", new Class<?>[] {Context.class, RootHelperSlots.Ticket.class, Process.class, String.class, boolean.class},
           app, ticket, helper, "root01-device", false);

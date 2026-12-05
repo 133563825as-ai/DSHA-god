@@ -471,7 +471,7 @@ public final class RootShell {
       if (next < 0) throw new java.io.IOException("ROOT_HELPER_CLOSED_BEFORE_STAGED");
       if (++total > 8192) throw new java.io.IOException("ROOT_HELPER_STAGE_OUTPUT_LIMIT");
       if (next == '\n') {
-        String candidate = line.toString(StandardCharsets.US_ASCII).trim();
+        String candidate = new String(line.toByteArray(), StandardCharsets.US_ASCII).trim();
         if (candidate.equals(expected)) return;
         line.reset();
       } else line.write(next);
