@@ -223,7 +223,8 @@ public final class DeviceGrantsSensitiveScreenTest {
   @Test
   public void policyInvalidationCanInitializeItsNativeOwners() {
     start();
-    com.deepseekharness.app.HttpShellService.screenPolicyChanged(RuntimeEnvironment.getApplication());
+    com.deepseekharness.app.HttpShellService.screenPolicyChanged(
+        RuntimeEnvironment.getApplication());
   }
 
   private static void collect(View view, StringBuilder out) {

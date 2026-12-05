@@ -2130,5 +2130,4 @@ final class WebLifecycleController {
   public long getWebGeneration() {
     return lifecycle.generation();
   }
-
 }

@@ -10,9 +10,11 @@ import java.util.concurrent.ScheduledExecutorService;
 public final class HarnessSessionState {
   final WebLifecycle lifecycle = ConfigStore.createRootBoundWebLifecycle();
 
-  public com.deepseekharness.app.util.RootRequestGate.Scope rootRequestScope(long expectedGeneration) {
+  public com.deepseekharness.app.util.RootRequestGate.Scope rootRequestScope(
+      long expectedGeneration) {
     return lifecycle.rootScope(expectedGeneration);
   }
+
   final com.deepseekharness.app.util.WebStartProtection startProtection =
       new com.deepseekharness.app.util.WebStartProtection(
           lifecycle, android.os.SystemClock::elapsedRealtime);
