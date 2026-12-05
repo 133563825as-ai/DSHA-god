@@ -18,6 +18,7 @@
     "app/src/debug/java/com/deepseekharness/app/DocumentsAudit.java",
     "app/src/debug/java/com/deepseekharness/app/DocumentsAuditProvider.java",
     "app/src/debug/java/com/deepseekharness/app/OwnedAuditFiles.java",
+    "app/src/debug/java/com/deepseekharness/app/Root01DeviceAudit.java",
     "app/src/debug/java/com/deepseekharness/app/SmsGrantAudit.java",
     "app/src/debug/java/com/deepseekharness/app/core/Alpha2Audit.java",
     "app/src/debug/java/com/deepseekharness/app/core/MaintenanceFixtureInstrumentation.java",

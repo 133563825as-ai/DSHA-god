@@ -145,6 +145,7 @@ jobs:
               jar.write_bytes(data)
           PY
           files=(
+            app/src/debug/java/com/deepseekharness/app/Root01DeviceAudit.java
             app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java
             app/src/main/java/com/deepseekharness/app/RootShell.java
             app/src/main/java/com/deepseekharness/app/RootShellMain.java
