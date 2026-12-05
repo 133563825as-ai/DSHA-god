@@ -40,10 +40,13 @@ public final class HttpShellServiceRootScopeTest {
   @Before
   public void prepare() throws Exception {
     // finishRun 会触及真实屏幕撤销链；隔离进程级 owner，不让测试 App 留给后续用例。
-    coordinatorSlot = com.deepseekharness.app.control.PhoneControlCoordinator.class.getDeclaredField("instance");
+    coordinatorSlot =
+        com.deepseekharness.app.control.PhoneControlCoordinator.class.getDeclaredField("instance");
     coordinatorSlot.setAccessible(true);
     previousCoordinator = coordinatorSlot.get(null);
-    expansionSlot = com.deepseekharness.app.control.OwnedScreenOverlay.class.getDeclaredField("expansionListener");
+    expansionSlot =
+        com.deepseekharness.app.control.OwnedScreenOverlay.class.getDeclaredField(
+            "expansionListener");
     expansionSlot.setAccessible(true);
     previousExpansion = expansionSlot.get(null);
     coordinatorSlot.set(null, null);
