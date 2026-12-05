@@ -2,7 +2,6 @@ package com.deepseekharness.app;
 
 import static org.junit.Assert.*;
 
-import android.app.Application;
 import android.content.Context;
 import com.deepseekharness.app.core.ConfigStore;
 import com.deepseekharness.app.core.DeviceGrants;
@@ -24,15 +23,30 @@ import org.robolectric.annotation.Config;
 
 /** 内存帧及生产取消/生命周期接线；不启动监听、不申请 Root、不执行设备命令。 */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 34, manifest = Config.NONE, application = Application.class)
+@Config(sdk = 34, manifest = Config.NONE, application = HttpShellServiceRootScopeTest.App.class)
 public final class HttpShellServiceRootScopeTest {
+  public static final class App extends DshaApp {
+    @Override
+    public void onCreate() {}
+  }
+
   private Context context;
   private ConfigStore config;
   private HttpShellService service;
   private final ArrayList<Object> runs = new ArrayList<>();
+  private Field coordinatorSlot, expansionSlot;
+  private Object previousCoordinator, previousExpansion;
 
   @Before
-  public void prepare() {
+  public void prepare() throws Exception {
+    // finishRun 会触及真实屏幕撤销链；隔离进程级 owner，不让测试 App 留给后续用例。
+    coordinatorSlot = com.deepseekharness.app.control.PhoneControlCoordinator.class.getDeclaredField("instance");
+    coordinatorSlot.setAccessible(true);
+    previousCoordinator = coordinatorSlot.get(null);
+    expansionSlot = com.deepseekharness.app.control.OwnedScreenOverlay.class.getDeclaredField("expansionListener");
+    expansionSlot.setAccessible(true);
+    previousExpansion = expansionSlot.get(null);
+    coordinatorSlot.set(null, null);
     context = RuntimeEnvironment.getApplication();
     config = new ConfigStore(context);
     config.setRootShellAllowed(true);
@@ -41,11 +55,16 @@ public final class HttpShellServiceRootScopeTest {
 
   @After
   public void close() throws Exception {
-    for (Object run : runs) {
-      ((ExecutorService) field(run, "pool")).shutdownNow();
-      ((ExecutorService) field(run, "cancellationPool")).shutdownNow();
+    try {
+      for (Object run : runs) {
+        ((ExecutorService) field(run, "pool")).shutdownNow();
+        ((ExecutorService) field(run, "cancellationPool")).shutdownNow();
+      }
+      config.setRootShellAllowed(false);
+    } finally {
+      coordinatorSlot.set(null, previousCoordinator);
+      expansionSlot.set(null, previousExpansion);
     }
-    config.setRootShellAllowed(false);
   }
 
   private static Object field(Object owner, String name) throws Exception {
