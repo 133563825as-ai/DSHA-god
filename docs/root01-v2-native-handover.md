@@ -1,6 +1,6 @@
 # Root-01 V2：原生 Root 交付与设置恢复
 
-状态：本页分别记录原生接线、F01-A 外设保存和 F01-B 生命周期子阶段，已延续交付 Draft PR5；各阶段证据分别列出。不是完整 Root 安全验收，也不是当前真机结果。
+状态：本页分别记录原生接线、F01-A 外设保存、F01-B 生命周期及独立 debug 真机子阶段，已延续交付 Draft PR5；各阶段证据分别列出。真机仅覆盖文末明确列出的项目，不是完整 Root 安全验收。
 
 ## 本轮来源和边界
 
@@ -91,10 +91,28 @@ externalOperation host 的三类结构化外接 helper 最终交付已用同 Roo
 F01-A 已移出外设 commit 的磁盘等待，F01-B 移除了此外接最终谓词中的桥/Web 生命周期锁；外接 supplier 仍会进入 TARGET_LOCK 并读取偏好。偏好初始化、读取等待、外接传输取消检测与其他入口的最终提交窗口尚未关闭，不能承诺任意 supplier 都无阻塞或完整 F01 已完成。
 Root 新进程关闭与 Strict 已有本轮源码状态机；短信 smsUnavailable 是进程内状态，新进程仍读取磁盘 sms_read。短信保存失败后的跨进程 / 新会话恢复尚未关闭，不能概括为完整 D3 已完成。
 前一阶段 broker API 尚未接入该 Root gate，不宣称两者已经组成一个全局授权 owner。
-guest/ADB+su 跨进程派发、完整操作与审批绑定、真实 su 等待、全部 UID0 后代回收、D2 递归路径、Scene/MT 高风险操作接线、当前 APK 与真机矩阵均未因本轮源码测试完成。
+guest/ADB+su 跨进程派发、完整操作与审批绑定、真实 su 等待、全部 UID0 后代回收、D2 递归路径、Scene/MT 高风险操作接线、发布 APK 与完整真机矩阵均未因上述源码测试完成。后续独立 debug 包的有限设备证据见下节，不补齐这些边界。
 
 实现步骤与剩余门槛见 [本轮计划](superpowers/plans/2026-11-29-root01-v2-native-handover.md)。
 
 ## 实施裁定
 
 Ruling: 不在本阶段扩改 managed-runtime-inputs.json 的 launcherSources。仓库架构明确 launcherInputs 为选择性启动输入，非完整 Java 摘要；新增三个 util 也不在 runtimeId 的覆盖中。该 manifest 本身参与 DSH archive recipe，修改会引入新的归档/夹具身份。当前源码以 commit 绑定，后续发布必须再绑定整个 APK SHA256/证书；不能拿 runtimeId 替代。若仅改这三个 util，runtimeId 不随之变化是保留风险，后续“关键 Root 源身份覆盖”任务需连同归档证据处理。
+
+## 独立 debug 真机验收（2026-12-10）
+
+源码 `c272c7a3eabc692b66fdcf98fd7a24ea0045d379` 的 [PR Source 48576677894](https://github.com/133563825as-ai/DSHA-god/actions/runs/48576677894) 五任务全部成功：unit `149260464431` 的 713 份 JUnit XML 合计 4567 项，失败/错误/跳过均为 0；host `149260464463` 的 fast 阶段 101 个唯一入口全部 PASS。云端规范化 `48576042968` 成功，独立全 diff 审查 APPROVE；API30 的 `ByteArrayOutputStream.toString(Charset)` 改为等价的字节数组构造，发布 lint 已通过。
+
+[独立测试包构建 48576703786](https://github.com/133563825as-ai/DSHA-god/actions/runs/48576703786) 成功；quick 模式明确跳过完整运行时 patch-chain 和该工作流内的单测，不能以另一个 source-only 流程代替这些发布验证。
+
+| 绑定项 | 实际值 |
+|---|---|
+| 包名 / 变体 | `dsh.android.client.debug` / debuggable，独立首次安装 |
+| 版本 | build359 / `0.2.1-rc.5-20261111.1200-dsh0.2.2-rc.1-SunsetDebug` |
+| APK SHA256 | `014ae1ff107863bbfd2b420dad533218a2f43573be1c8dccfcf13c95a22b9161` |
+| 测试证书 SHA256 | `257b6b1dd4b5b90e37b0a8275c59980dcd08cd13147e76dd71319db147a25a58`，本次临时测试证书 |
+| 设备范围 | Xiaomi 17 Pro Max / Android17 / API37，一台实机 |
+
+本机核对 APK 摘要、aapt2 包身份与 apksigner 签名后安装，未覆盖既有包。`safe` 9 项、`seed-restart` 3 项及 force-stop 后全新进程 `check-restart` 5 项全部 PASS；三个执行 PID 不同。验证磁盘仍保存旧 Root=true/Full 时，新进程有效 Root 仍关闭、策略 Strict，旧值不能生成许可；结束时内部 Root 关闭、Strict，helper 记录 `active=0 lingering=0`。
+
+此阶段未调用 su。Scope、父域和 WebLifetime 是生产原语/生命周期模型检查，不是实际桥断线或完整 Web 会话验收；Strict 系统写命令仅交给解析器拒绝，没有执行。真实 UID0/STAGED 撤权、管理器授权回收及测试包移除仍待完成。上述身份仅用于原生代码测试载体，不代表 Rebirth 正式包验收、全管理器兼容或完整 F01 闭环；原始设备日志不提交仓库。
