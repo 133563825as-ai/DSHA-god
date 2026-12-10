@@ -81,7 +81,12 @@ public final class Root01DeviceAudit extends Instrumentation {
       result.putString("result", "FAIL");
       result.putString("failure_type", error.getClass().getSimpleName());
     } finally {
-      if (config != null && !seeded) {
+      try {
+        String slots = RootShell.slotSnapshot();
+        result.putString("helper_slots_after", slots);
+        if (!slots.contains("active=0 lingering=0")) result.putString("result", "FAIL_HELPERS_UNCONFIRMED");
+      } catch (Throwable unavailable) { result.putString("result", "FAIL_HELPERS_UNCONFIRMED"); }
+      if (config != null && !(seeded && "PASS".equals(result.getString("result")))) {
         try {
           config.setRootShellAllowed(false);
           config.setRootPolicyMode(DeviceShellPolicy.Mode.STRICT);
@@ -92,9 +97,6 @@ public final class Root01DeviceAudit extends Instrumentation {
       result.putString("cases", cases.toString());
       result.putInt("sdk", android.os.Build.VERSION.SDK_INT);
       result.putInt("pid", android.os.Process.myPid());
-      String slots = RootShell.slotSnapshot();
-      result.putString("helper_slots_after", slots);
-      if (!slots.contains("active=0 lingering=0")) result.putString("result", "FAIL_HELPERS_UNCONFIRMED");
       finish("PASS".equals(result.getString("result")) ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
     }
   }
