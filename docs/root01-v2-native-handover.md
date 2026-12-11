@@ -115,4 +115,23 @@ Ruling: 不在本阶段扩改 managed-runtime-inputs.json 的 launcherSources。
 
 本机核对 APK 摘要、aapt2 包身份与 apksigner 签名后安装，未覆盖既有包。`safe` 9 项、`seed-restart` 3 项及 force-stop 后全新进程 `check-restart` 5 项全部 PASS；三个执行 PID 不同。验证磁盘仍保存旧 Root=true/Full 时，新进程有效 Root 仍关闭、策略 Strict，旧值不能生成许可；结束时内部 Root 关闭、Strict，helper 记录 `active=0 lingering=0`。
 
-此阶段未调用 su。Scope、父域和 WebLifetime 是生产原语/生命周期模型检查，不是实际桥断线或完整 Web 会话验收；Strict 系统写命令仅交给解析器拒绝，没有执行。真实 UID0/STAGED 撤权、管理器授权回收及测试包移除仍待完成。上述身份仅用于原生代码测试载体，不代表 Rebirth 正式包验收、全管理器兼容或完整 F01 闭环；原始设备日志不提交仓库。
+12 月 10 日阶段未调用 su；当时真实 UID0/STAGED 撤权、管理器授权回收及测试包移除待完成，续验结果见下一节。Scope、父域和 WebLifetime 是生产原语/生命周期模型检查，不是实际桥断线或完整 Web 会话验收；Strict 系统写命令仅交给解析器拒绝，没有执行。上述身份仅用于原生代码测试载体，不代表 Rebirth 正式包验收、全管理器兼容或完整 F01 闭环；原始设备日志不提交仓库。
+
+## 真实 Root 续验及清理（2026-12-11）
+
+用户明确授权仅对上述新测试包临时开启 Root，结束关闭并移除。沿用同一 `c272c7a` APK、设备和证书；KernelSU 管理器 `v3.2.2 (32425)`，只更改 `dsh.android.client.debug`。`Root01DeviceAudit` 的 root 模式共 28 项检查全部 PASS，先由实际生产 `RootShell.exec("id")` 返回 `uid=0`，并验证内部关闭后 id 被策略阻止。
+
+六个场景均经生产 helper 的实际 UID0 检查及 nonce STAGED 握手后，才触发下列失效条件；每场景四项检查通过：已暂存且未提交、完整退出、存在完整结果帧、明确的 `ROOT_REQUEST_NOT_COMMITTED` / exit126 且无业务 `uid=0` 输出。收集无超时、无截断，helper 进程正常退出。
+
+| 场景 | 实测边界 |
+|---|---|
+| 关闭内部 Root | 旧会话许可不能提交 |
+| 内部 Root 关后再开 | 旧许可不能随重新开启复活 |
+| Full 切回 Strict | 旧档位许可失效 |
+| 撤销请求 Scope | 当前请求拒绝交付 |
+| 撤销父 Scope | 实际 helper 配合逻辑父域模型拒绝交付 |
+| 停止 WebLifetime | 实际 helper 配合生命周期模型拒绝交付 |
+
+结束回执为 PASS、内部 Root 关闭，清理代码恢复 Strict，helper 记录 `capacity=3 active=0 lingering=0`。随后在 KernelSU 同包详情页关闭超级用户开关并读回未选中，再卸载临时包；卸载返回 Success，包清单精确核对 `dsh.android.client.debug` 不再存在。卸载前后可见进程清单未匹配本轮包或 RootShellMain；既有正式/开发包均保留，未做正式包覆盖安装。
+
+本轮完成的是同一手机、同一管理器、固定 id 的最终交付撤权和临时授权回收。暂存后撤销的是宿主内部授权或 Scope；管理器开关在测试全部结束后才关闭，没有测试管理器在途撤权、su 授权等待或任意 UID0 后代树回收。父域/Web 是模型触发，不是完整桥断线或真实 Web 停止链路；D2/D3、Scene/MT、高风险命令和正式发布验收仍开放，不据此关闭完整 F01。
