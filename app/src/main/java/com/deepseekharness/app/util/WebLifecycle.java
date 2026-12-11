@@ -6,6 +6,39 @@ public final class WebLifecycle {
   private boolean starting;
   private boolean stopping;
   private boolean userStopped;
+  private final RootRequestGate rootAuthority;
+  private RootRequestGate.Scope rootScope;
+
+  public WebLifecycle() {
+    this(null);
+  }
+
+  public WebLifecycle(RootRequestGate rootAuthority) {
+    this.rootAuthority = rootAuthority;
+    if (rootAuthority != null) {
+      rootScope = rootAuthority.createScope();
+      rootAuthority.revokeScope(rootScope);
+    }
+  }
+
+  public synchronized RootRequestGate.Scope rootScope() {
+    return rootScope;
+  }
+
+  public synchronized RootRequestGate.Scope rootScope(long expected) {
+    return isCurrent(expected) ? rootScope : null;
+  }
+
+  private void rotateRootScope() {
+    if (rootAuthority == null) return;
+    rootAuthority.revokeScope(rootScope);
+    rootScope = rootAuthority.createScope();
+  }
+
+  /** 生命周期锁可进入 Root 门；Root 最后检查不得反向读取生命周期。 */
+  public synchronized void revokeRootScope(long expected) {
+    if (rootAuthority != null && isCurrent(expected)) rootAuthority.revokeScope(rootScope);
+  }
 
   /** 仅未收到任何启停意图的宿主会话可认领完整核验的原Web，不执行命令。 */
   public synchronized boolean adoptRunning(long savedGeneration) {
@@ -15,6 +48,7 @@ public final class WebLifecycle {
         || userStopped
         || savedGeneration < 1
         || savedGeneration == Long.MAX_VALUE) return false;
+    rotateRootScope();
     generation = savedGeneration;
     return true;
   }
@@ -24,6 +58,7 @@ public final class WebLifecycle {
     if (starting || stopping || (automatic && (userStopped || stopSentinelPresent))) {
       return -1;
     }
+    rotateRootScope();
     userStopped = false;
     starting = true;
     return ++generation;
@@ -32,6 +67,7 @@ public final class WebLifecycle {
   /** 停止请求立即撤销旧代次，重复停止合并。 */
   public synchronized long beginStop() {
     if (!stopping) {
+      if (rootAuthority != null) rootAuthority.revokeScope(rootScope);
       userStopped = true;
       starting = false;
       stopping = true;

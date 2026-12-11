@@ -77,20 +77,22 @@ Shizuku官方同时说明UID、Linux capabilities和SELinux都会影响可用操
 
 ### 3.2 执行入口
 
-`RootShell.exec(ctx, command, authorizedSmsUser)`先执行DeviceShellPolicy检查。
+`RootShell.exec(ctx, command, authorizedSmsUser)`先捕获一次性会话 Root 许可，再执行DeviceShellPolicy检查。
 随后`runPrivileged()`通过`su -c`启动当前安装APK中的固定RootShellMain入口。
-业务命令经标准输入JSON发送，不直接拼入su的shell参数。
-[RootShellMain.main](../app/src/main/java/com/deepseekharness/app/RootShellMain.java)先检查实际UID为0，再解析有界输入。
+业务命令经标准输入有界长度帧发送，不直接拼入su的shell参数。
+[RootShellMain.main](../app/src/main/java/com/deepseekharness/app/RootShellMain.java)检查实际UID为0，暂存请求后返回匹配 nonce 的 STAGED；最终授权核验通过并收到 COMMIT 与 EOF 后才执行业务命令。Root/SMS 撤销与最终确认串行，关开不复活旧请求。
 需要应用身份的操作通过PrivilegedPackageContext核对包名、UID与安装来源，不能猜测固定`/data/app`路径。
 结果经专用标记和Base64回传；调用方要求完整结果，而非看到任意输出就判成功。
 
 ### 3.3 有界执行与失败
 
-`runPrivileged()`先同步 `ProcessBuilder.start()` 并向stdin写JSON，之后才进入 `BoundedProcessRunner.collect()`。65秒/400000字节是该结果收集器的当前限制，不覆盖前序进程创建和同步stdin写入，不能据此承诺整个Root请求最多65秒。ShellService内部命令另有自己的期限和输出上限。
+`runPrivileged()`先同步 `ProcessBuilder.start()`、预写请求并等待暂存回执，再进行最终确认，之后才进入 `BoundedProcessRunner.collect()`。65秒/400000字节是该结果收集器的当前限制，不覆盖前序进程创建和交付过程，不能据此承诺整个Root请求最多65秒。ShellService内部命令另有自己的期限和输出上限。
 没有完整结果、超时、中断或通道异常时，RootShell保留`EXECUTION_UNKNOWN`，不会换Shizuku/ADB重发。
 销毁本次本地helper不证明远端动作没有发生，也不证明其所有后代都已退出。
 Root状态是最近通道结果，不应被缓存为永久能力许可。
 关闭Root开关会阻止后续选择，并撤销相应虚拟屏请求；不能据此承诺已派发动作回滚。
+
+新进程 Root 默认关闭且为 Strict，历史磁盘 true/Full 不自动授权；当前进程须保存成功才授权，保存中或失败保持关闭。短信的失败关闭仅为本进程状态，跨进程恢复仍待处理。外接目标锁、取消与 bridge/Web 生命周期尚未统一，目标保存阻塞仍可能间接阻塞 Root gate。源码回归与全部未闭合项见 [Root-01 V2 原生交付记录](root01-v2-native-handover.md)，不将此机制描述成完整 Root 安全闭环。
 
 ### 3.4 上游su语义与兼容性证据
 
@@ -272,7 +274,7 @@ HttpShellService的BridgeRun独立持有socket/线程池及随机runId，lease�
 [CapabilityBroker](../app/src/main/java/com/deepseekharness/app/capabilities/CapabilityBroker.java)为Application所属；只有一个原生确认slot，不是无界弹窗队列。
 `current()`检查本域epoch、取消、安装/运行归属与截止；适配器还必须重新检查真实运行、系统能力和目标。
 `authorize()/resolve()`与`claimDispatch()`分开，dispatch permit一次消费；撤销后迟到allow不能重新授权。
-broker锁内不执行平台调用、UI回调或I/O，避免确认和停止彼此阻塞。
+broker普通状态处理不在锁内执行平台调用、UI回调或I/O。唯一限定例外是新增 `commitDispatch()` 的受信短小最终提交回调：与撤销串行、开始即消费许可，允许提交时抛出 IOException；不能在其中做准备工作、磁盘/网络等待、su 审批或获取其他 owner 锁。该 API 尚未接入 Root helper，不代表已实现全局授权统一，见 [阶段契约](root01-v2-authority-stage.md)。
 
 ```mermaid
 flowchart LR

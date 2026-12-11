@@ -2066,6 +2066,7 @@ final class WebLifecycleController {
 
   private void recordWebFailure(long generation, String reason) {
     synchronized (lifecycle) {
+      lifecycle.revokeRootScope(generation);
       if (lifecycle.isCurrent(generation))
         state.recovery.stage(generation, state.diagnostics.snapshot().stage);
       if (!lifecycle.isCurrent(generation) || !state.recovery.fail(generation, reason)) return;
